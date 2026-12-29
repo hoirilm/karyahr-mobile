@@ -1,0 +1,212 @@
+/// Model respons autentikasi KaryaHR API v1 (`/auth/login` dan `/auth/me`).
+class AuthUser {
+  const AuthUser({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.roles,
+    required this.permissions,
+    this.employee,
+  });
+
+  final int id;
+  final String name;
+  final String email;
+  final List<UserRole> roles;
+  final UserPermissions permissions;
+  final EmployeeInfo? employee;
+
+  String get displayName =>
+      (employee?.fullName.isNotEmpty ?? false) ? employee!.fullName : name;
+
+  String get primaryRoleName => roles.isNotEmpty ? roles.first.name : 'Karyawan';
+
+  factory AuthUser.fromJson(Map<String, dynamic> json) {
+    final rawRoles = json['roles'];
+    final roles = rawRoles is List
+        ? rawRoles
+            .whereType<Map<String, dynamic>>()
+            .map(UserRole.fromJson)
+            .toList()
+        : const <UserRole>[];
+
+    final rawPermissions = json['permissions'];
+    final permissions = rawPermissions is Map<String, dynamic>
+        ? UserPermissions.fromJson(rawPermissions)
+        : const UserPermissions();
+
+    final rawEmployee = json['employee'];
+    final employee = rawEmployee is Map<String, dynamic>
+        ? EmployeeInfo.fromJson(rawEmployee)
+        : null;
+
+    return AuthUser(
+      id: _toInt(json['id']) ?? 0,
+      name: (json['name'] ?? '').toString(),
+      email: (json['email'] ?? '').toString(),
+      roles: roles,
+      permissions: permissions,
+      employee: employee,
+    );
+  }
+}
+
+class UserRole {
+  const UserRole({
+    required this.slug,
+    required this.name,
+  });
+
+  final String slug;
+  final String name;
+
+  factory UserRole.fromJson(Map<String, dynamic> json) {
+    return UserRole(
+      slug: (json['slug'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+    );
+  }
+}
+
+class UserPermissions {
+  const UserPermissions({
+    this.approveTeam = false,
+    this.manageAttendance = false,
+    this.manageReimbursements = false,
+    this.viewCompensation = false,
+  });
+
+  final bool approveTeam;
+  final bool manageAttendance;
+  final bool manageReimbursements;
+  final bool viewCompensation;
+
+  factory UserPermissions.fromJson(Map<String, dynamic> json) {
+    return UserPermissions(
+      approveTeam: json['approve_team'] == true,
+      manageAttendance: json['manage_attendance'] == true,
+      manageReimbursements: json['manage_reimbursements'] == true,
+      viewCompensation: json['view_compensation'] == true,
+    );
+  }
+}
+
+class EmployeeInfo {
+  const EmployeeInfo({
+    required this.publicId,
+    required this.nip,
+    required this.fullName,
+    required this.workMode,
+    this.department,
+    this.jobPosition,
+    this.branch,
+  });
+
+  final String publicId;
+  final String nip;
+  final String fullName;
+  final String workMode;
+  final String? department;
+  final String? jobPosition;
+  final BranchInfo? branch;
+
+  factory EmployeeInfo.fromJson(Map<String, dynamic> json) {
+    final rawBranch = json['branch'];
+    return EmployeeInfo(
+      publicId: (json['public_id'] ?? '').toString(),
+      nip: (json['nip'] ?? '').toString(),
+      fullName: (json['full_name'] ?? '').toString(),
+      workMode: (json['work_mode'] ?? 'wfo').toString(),
+      department: _toNullableString(json['department']),
+      jobPosition: _toNullableString(json['job_position']),
+      branch: rawBranch is Map<String, dynamic>
+          ? BranchInfo.fromJson(rawBranch)
+          : null,
+    );
+  }
+}
+
+class BranchInfo {
+  const BranchInfo({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.timezone,
+    this.latitude,
+    this.longitude,
+    this.geofenceRadiusM = 0,
+    this.requireSelfieWfo = false,
+    this.requireSelfieWfa = false,
+  });
+
+  final int id;
+  final String code;
+  final String name;
+  final String timezone;
+  final double? latitude;
+  final double? longitude;
+  final int geofenceRadiusM;
+  final bool requireSelfieWfo;
+  final bool requireSelfieWfa;
+
+  factory BranchInfo.fromJson(Map<String, dynamic> json) {
+    return BranchInfo(
+      id: _toInt(json['id']) ?? 0,
+      code: (json['code'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      timezone: (json['timezone'] ?? 'Asia/Jakarta').toString(),
+      latitude: _toDouble(json['latitude']),
+      longitude: _toDouble(json['longitude']),
+      geofenceRadiusM: _toInt(json['geofence_radius_m']) ?? 0,
+      requireSelfieWfo: json['require_selfie_wfo'] == true,
+      requireSelfieWfa: json['require_selfie_wfa'] == true,
+    );
+  }
+}
+
+class LoginResponse {
+  const LoginResponse({
+    required this.token,
+    required this.tokenType,
+    required this.user,
+    this.expiresAt,
+  });
+
+  final String token;
+  final String tokenType;
+  final DateTime? expiresAt;
+  final AuthUser user;
+
+  factory LoginResponse.fromJson(Map<String, dynamic> json) {
+    final expiresRaw = _toNullableString(json['expires_at']);
+    final userRaw = json['user'];
+    return LoginResponse(
+      token: (json['token'] ?? '').toString(),
+      tokenType: (json['token_type'] ?? 'Bearer').toString(),
+      expiresAt: expiresRaw != null ? DateTime.tryParse(expiresRaw) : null,
+      user: userRaw is Map<String, dynamic>
+          ? AuthUser.fromJson(userRaw)
+          : throw const FormatException('Payload user tidak ditemukan.'),
+    );
+  }
+}
+
+int? _toInt(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value);
+  return null;
+}
+
+double? _toDouble(dynamic value) {
+  if (value is double) return value;
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value);
+  return null;
+}
+
+String? _toNullableString(dynamic value) {
+  if (value == null) return null;
+  final text = value.toString().trim();
+  return text.isEmpty ? null : text;
+}

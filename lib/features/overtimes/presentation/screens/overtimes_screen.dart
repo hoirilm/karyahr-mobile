@@ -1,0 +1,305 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/network/api_exception.dart';
+import '../../../../core/router/app_router.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/request_status_badge.dart';
+import '../../data/models/overtime_models.dart';
+import '../../data/overtime_repository.dart';
+import '../providers/overtime_controller.dart';
+
+class OvertimesScreen extends ConsumerWidget {
+  const OvertimesScreen({super.key});
+
+  Future<void> _confirmCancel(
+    BuildContext context,
+    WidgetRef ref,
+    OvertimeRequestItem item,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Batalkan Pengajuan Lembur?'),
+        content: Text(
+          'Pengajuan lembur tanggal ${AppFormatters.dateShortWithDay(item.workDate)} (${item.startTime}–${item.endTime}) akan dibatalkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Kembali'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(100, 44),
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      final msg =
+          await ref.read(overtimeRepositoryProvider).cancelOvertime(item.id);
+      ref.invalidate(overtimesListProvider);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } on ApiException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final listAsync = ref.watch(overtimesListProvider);
+    final theme = Theme.of(context);
+    final colors = context.colors;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Lembur')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push(AppRoutes.overtimeNew),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Ajukan'),
+      ),
+      body: listAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.error_outline_rounded,
+                  size: 36,
+                  color: theme.colorScheme.error,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  error is ApiException
+                      ? error.message
+                      : 'Gagal memuat data lembur.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: () => ref.invalidate(overtimesListProvider),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Coba Lagi'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        data: (items) {
+          final approvedMinutes = items
+              .where((e) => e.status == 'approved')
+              .fold(0, (sum, e) => sum + e.durationMinutes);
+          final pendingCount = items
+              .where((e) =>
+                  e.status == 'pending_manager' || e.status == 'pending_hr')
+              .length;
+
+          return RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(overtimesListProvider);
+              await ref.read(overtimesListProvider.future);
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Card(
+                        color: colors.successBg,
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Disetujui',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.successFg,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                AppFormatters.durationMinutes(approvedMinutes),
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: colors.successFg,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Card(
+                        color: colors.warningBg,
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Menunggu',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.warningFg,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '$pendingCount pengajuan',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: colors.warningFg,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Riwayat Lembur',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (items.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 32,
+                        horizontal: 20,
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.more_time_rounded,
+                            size: 36,
+                            color: colors.mutedForeground,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Belum ada pengajuan lembur.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  ...items.map(
+                    (item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      AppFormatters.dateShortWithDay(
+                                        item.workDate,
+                                      ),
+                                      style:
+                                          theme.textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  RequestStatusBadge(status: item.status),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '${item.startTime} – ${item.endTime} • ${AppFormatters.durationMinutes(item.durationMinutes)}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                item.reason,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.mutedForeground,
+                                ),
+                              ),
+                              if (item.decisionNote != null) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: colors.muted,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    'Catatan: ${item.decisionNote}',
+                                    style: theme.textTheme.labelSmall,
+                                  ),
+                                ),
+                              ],
+                              if (item.canCancel) ...[
+                                const SizedBox(height: 6),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: theme.colorScheme.error,
+                                    ),
+                                    onPressed: () =>
+                                        _confirmCancel(context, ref, item),
+                                    icon: const Icon(
+                                      Icons.cancel_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Batalkan'),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

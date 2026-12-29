@@ -1,0 +1,220 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/network/api_exception.dart';
+import '../../../../core/router/app_router.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/request_status_badge.dart';
+import '../providers/payslip_controller.dart';
+
+/// Daftar Slip Gaji owner-only dengan nominal tersensor secara default.
+class PayslipsScreen extends ConsumerWidget {
+  const PayslipsScreen({super.key});
+
+  String _formatNominal(int amount, bool visible) =>
+      visible ? AppFormatters.rupiah(amount) : 'Rp •••••••';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final payslipsAsync = ref.watch(payslipsListProvider);
+    final isVisible = ref.watch(payslipVisibilityProvider);
+    final theme = Theme.of(context);
+    final colors = context.colors;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Slip Gaji'),
+        actions: [
+          IconButton(
+            onPressed: () =>
+                ref.read(payslipVisibilityProvider.notifier).toggle(),
+            tooltip: isVisible ? 'Sembunyikan nominal' : 'Tampilkan nominal',
+            icon: Icon(
+              isVisible
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+            ),
+          ),
+        ],
+      ),
+      body: payslipsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.error_outline_rounded,
+                  size: 36,
+                  color: theme.colorScheme.error,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  error is ApiException
+                      ? error.message
+                      : 'Gagal memuat daftar slip gaji.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: () => ref.invalidate(payslipsListProvider),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Coba Lagi'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        data: (items) => RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(payslipsListProvider);
+            await ref.read(payslipsListProvider.future);
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.infoBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.lock_outline_rounded, size: 18, color: colors.infoFg),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Slip gaji hanya dapat dilihat oleh pemilik akun dan tidak disimpan di cache perangkat.',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.infoFg,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (items.isEmpty)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 36,
+                      horizontal: 20,
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.payments_outlined,
+                          size: 36,
+                          color: colors.mutedForeground,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Belum ada slip gaji yang difinalisasi.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                ...items.map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Card(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () =>
+                            context.push('${AppRoutes.payslips}/${item.publicId}'),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      item.label,
+                                      style:
+                                          theme.textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  RequestStatusBadge(status: item.status),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                [
+                                  AppFormatters.monthLabel(item.periodKey),
+                                  if (item.payDate != null)
+                                    'Bayar ${AppFormatters.dateShortWithDay(item.payDate!)}',
+                                ].join(' • '),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.mutedForeground,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Gaji Bersih (Take Home Pay)',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                            color: colors.mutedForeground,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _formatNominal(
+                                            item.takeHomePay,
+                                            isVisible,
+                                          ),
+                                          style: theme.textTheme.titleLarge
+                                              ?.copyWith(
+                                            color: theme.colorScheme.primary,
+                                            fontWeight: FontWeight.w700,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: colors.mutedForeground,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

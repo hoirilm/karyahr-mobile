@@ -7,7 +7,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Karyahr Mobile</string>
+	<string>KaryaHR</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>KaryaHR membutuhkan akses lokasi untuk memverifikasi radius cabang saat Clock-In dan Clock-Out.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>KaryaHR membutuhkan akses kamera untuk mengambil foto selfie absensi.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>KaryaHR membutuhkan akses galeri untuk melampirkan dokumen pendukung.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

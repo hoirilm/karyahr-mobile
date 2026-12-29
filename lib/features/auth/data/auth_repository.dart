@@ -1,0 +1,87 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
+import '../../../core/storage/secure_token_storage.dart';
+import 'models/auth_models.dart';
+
+/// Repository autentikasi yang berinteraksi dengan endpoint `/api/v1/auth/*`
+/// dan menyimpan Sanctum Bearer token di [TokenStorage].
+class AuthRepository {
+  AuthRepository({
+    required this._apiClient,
+    required this._tokenStorage,
+  });
+
+  final ApiClient _apiClient;
+  final TokenStorage _tokenStorage;
+
+  Future<String?> readStoredToken() => _tokenStorage.readToken();
+
+  Future<void> clearStoredToken() => _tokenStorage.deleteToken();
+
+  Future<LoginResponse> login({
+    required String email,
+    required String password,
+    required String deviceName,
+  }) async {
+    final response = await _apiClient.post(
+      '/auth/login',
+      skipAuth: true,
+      data: {
+        'email': email.trim().toLowerCase(),
+        'password': password,
+        'device_name': deviceName,
+      },
+    );
+
+    final data = response.data;
+    if (data == null) {
+      throw const ApiException(message: 'Respons login dari server kosong.');
+    }
+
+    final parsed = LoginResponse.fromJson(data);
+    if (parsed.token.isEmpty) {
+      throw const ApiException(message: 'Token sesi tidak diterima dari server.');
+    }
+
+    await _tokenStorage.writeToken(parsed.token);
+    return parsed;
+  }
+
+  Future<AuthUser> me() async {
+    final response = await _apiClient.get('/auth/me');
+    final data = response.data;
+    final userRaw = data?['user'];
+    if (userRaw is! Map<String, dynamic>) {
+      throw const ApiException(message: 'Data profil pengguna tidak valid.');
+    }
+    return AuthUser.fromJson(userRaw);
+  }
+
+  Future<void> logout() async {
+    try {
+      await _apiClient.post('/auth/logout');
+    } catch (_) {
+      // Logout lokal tetap dijalankan meski koneksi bermasalah.
+    } finally {
+      await _tokenStorage.deleteToken();
+    }
+  }
+
+  Future<int?> logoutAll() async {
+    final response = await _apiClient.post('/auth/logout-all');
+    await _tokenStorage.deleteToken();
+    final rawCount = response.data?['revoked_count'];
+    if (rawCount is int) return rawCount;
+    if (rawCount is num) return rawCount.toInt();
+    return null;
+  }
+}
+
+final authRepositoryProvider = Provider<AuthRepository>(
+  (ref) => AuthRepository(
+    apiClient: ref.watch(apiClientProvider),
+    tokenStorage: ref.watch(tokenStorageProvider),
+  ),
+);

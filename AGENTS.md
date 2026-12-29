@@ -24,8 +24,9 @@ Semua endpoint `/api/v1/*` memakai `app/Services/*` yang sama dengan Web Inertia
 
 - **Flutter SDK (resmi):** `/Users/hoirilmochtar/development/flutter` (v3.50.4 stable, Dart 3.14.4, macOS arm64)
 - **Java JDK 17:** `/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home`
-- **Android `adb`:** `/opt/homebrew/bin/adb`
-- **Android SDK:** belum terpasang (`ANDROID_HOME="$HOME/Library/Android/sdk"` sudah disiapkan di `~/.zshrc`). Karena sisa disk Mac terbatas, prioritaskan **Android `cmdline-tools` + HP fisik** (hindari image emulator besar jika ruang disk masih kecil).
+- **Android `adb`:** `/Users/hoirilmochtar/Library/Android/sdk/platform-tools/adb`
+- **Android SDK:** terpasang ringan di `/Users/hoirilmochtar/Library/Android/sdk` (**525 MB**, API **36.0.0**, `cmdline-tools/latest`, `platform-tools`, `platforms;android-36`, `build-tools;36.0.0`). Tanpa NDK dan tanpa image emulator agar hemat ruang disk — fokus testing di **HP Android fisik** via USB Debugging.
+- **Status `flutter doctor`:** `[✓]` Flutter 3.50.4, `[✓]` Android toolchain 36.0.0, `[✓]` Connected device, `[✓]` Network resources.
 - **iOS:** folder `ios/` ikut digenerate (`--platforms android,ios`). Full Xcode & CocoaPods belum terpasang; fokus utama saat ini adalah **Android**.
 - **Org / Package ID:** `id.karyahr` / `karyahr_mobile`
 
