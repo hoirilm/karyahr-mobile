@@ -207,8 +207,8 @@ class _DashboardTab extends ConsumerWidget {
                       'Halo, $firstName',
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                        fontSize: 22,
+                        letterSpacing: -0.4,
+                        fontSize: 19.5,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -515,8 +515,8 @@ class _TodayHeroCard extends StatelessWidget {
                   timeStyle: theme.textTheme.headlineMedium?.copyWith(
                     color: heroFg,
                     fontWeight: FontWeight.w800,
-                    fontSize: 30,
-                    letterSpacing: -0.8,
+                    fontSize: 26,
+                    letterSpacing: -0.6,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                   dateStyle: theme.textTheme.bodySmall?.copyWith(

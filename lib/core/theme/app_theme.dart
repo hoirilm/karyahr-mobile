@@ -71,10 +71,75 @@ abstract final class AppTheme {
     final baseText =
         isDark ? Typography.material2021().white : Typography.material2021().black;
 
-    final textTheme = baseText.apply(
-      bodyColor: colorScheme.onSurface,
-      displayColor: colorScheme.onSurface,
-    );
+    // Skala tipografi mobile modern yang sedikit lebih ringkas & tenang
+    // sambil tetap menjaga batas keterbacaan UI/UX (body 13.5sp, caption >= 11sp).
+    final textTheme = baseText
+        .apply(
+          bodyColor: colorScheme.onSurface,
+          displayColor: colorScheme.onSurface,
+        )
+        .copyWith(
+          headlineMedium: baseText.headlineMedium?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 25,
+            height: 1.18,
+            letterSpacing: -0.5,
+          ),
+          headlineSmall: baseText.headlineSmall?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 20,
+            height: 1.22,
+            letterSpacing: -0.4,
+          ),
+          titleLarge: baseText.titleLarge?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 18.5,
+            height: 1.25,
+            letterSpacing: -0.3,
+          ),
+          titleMedium: baseText.titleMedium?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 15,
+            height: 1.3,
+            letterSpacing: -0.2,
+          ),
+          titleSmall: baseText.titleSmall?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 13.5,
+            height: 1.3,
+            letterSpacing: -0.1,
+          ),
+          bodyLarge: baseText.bodyLarge?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 14.5,
+            height: 1.38,
+          ),
+          bodyMedium: baseText.bodyMedium?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 13.5,
+            height: 1.4,
+          ),
+          bodySmall: baseText.bodySmall?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 12,
+            height: 1.38,
+          ),
+          labelLarge: baseText.labelLarge?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 13,
+            height: 1.3,
+          ),
+          labelMedium: baseText.labelMedium?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 11.5,
+            height: 1.25,
+          ),
+          labelSmall: baseText.labelSmall?.copyWith(
+            color: colorScheme.onSurface,
+            fontSize: 11,
+            height: 1.25,
+          ),
+        );
 
     final fillInputColor =
         isDark ? AppPalette.darkBackground.withValues(alpha: 0.72) : AppPalette.lightMuted;
@@ -153,11 +218,11 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(50),
+          minimumSize: const Size.fromHeight(48),
           shape: const StadiumBorder(),
           elevation: 0,
           textStyle: const TextStyle(
-            fontSize: 15,
+            fontSize: 14,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.1,
           ),
@@ -165,14 +230,14 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
+          minimumSize: const Size.fromHeight(46),
           side: BorderSide(
             color: semantic.border.withValues(alpha: isDark ? 0.7 : 0.9),
           ),
           foregroundColor: colorScheme.onSurface,
           shape: const StadiumBorder(),
           textStyle: const TextStyle(
-            fontSize: 14,
+            fontSize: 13.5,
             fontWeight: FontWeight.w600,
           ),
         ),

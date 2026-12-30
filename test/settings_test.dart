@@ -128,13 +128,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    expect(find.text('Tema Aplikasi'), findsOneWidget);
-    expect(find.text('Foto Profil'), findsOneWidget);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
-    await tester.pumpAndSettle();
+    expect(find.text('Tema'), findsOneWidget);
+    expect(find.text('Ubah foto profil'), findsNothing);
     expect(find.text('Sembunyikan Nominal Gaji'), findsOneWidget);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, 300));
-    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Ganti Kata Sandi'));
     await tester.pump();
