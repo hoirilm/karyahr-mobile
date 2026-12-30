@@ -219,7 +219,7 @@ void main() {
     expect(reim.claims.first.payoutMethodLabel, 'Transfer Terpisah');
   });
 
-  testWidgets('Pengajuan tab opens LeavesScreen and cancels pending request',
+  testWidgets('Layanan tab opens LeavesScreen and cancels pending request',
       (tester) async {
     final storage = _MemStorage();
     final bus = SessionInvalidationBus();
@@ -245,11 +245,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.tap(find.text('Pengajuan'));
+    await tester.tap(find.text('Layanan'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    await tester.tap(find.text('Lihat Daftar').first);
+    await tester.tap(find.text('Cuti & Izin'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 

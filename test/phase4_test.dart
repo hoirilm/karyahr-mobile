@@ -301,15 +301,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.tap(find.text('Pengajuan'));
+    await tester.tap(find.text('Layanan'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    await tester.scrollUntilVisible(
-      find.text('Slip Gaji'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -320));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Slip Gaji'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -355,11 +352,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.tap(find.text('Pengajuan'));
+    await tester.tap(find.text('Layanan'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    await tester.tap(find.text('Persetujuan Tim (MSS)'));
+    await tester.tap(find.text('Persetujuan Tim').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 

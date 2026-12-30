@@ -12,20 +12,34 @@ class KaryaHrBrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final radius = size * 0.28;
+    final radius = size * 0.34;
 
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: colorScheme.primary,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colorScheme.primary,
+            colorScheme.primary.withValues(alpha: 0.78),
+          ],
+        ),
         borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          BoxShadow(
+            color: colorScheme.primary.withValues(alpha: 0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       alignment: Alignment.center,
       child: Icon(
         Icons.badge_outlined,
         color: colorScheme.onPrimary,
-        size: size * 0.56,
+        size: size * 0.54,
       ),
     );
   }

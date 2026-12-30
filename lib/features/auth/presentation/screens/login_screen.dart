@@ -369,7 +369,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             decoration: BoxDecoration(
                               color: colors.muted,
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: colors.border),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,

@@ -213,7 +213,8 @@ void main() {
     expect(storage.token, 'fake_sanctum_token');
     expect(find.text('Halo, Dimas'), findsOneWidget);
     expect(find.text('Clock-In Sekarang'), findsOneWidget);
-    expect(find.text('Cuti & Izin'), findsOneWidget);
+    expect(find.text('Sisa Cuti'), findsOneWidget);
+    expect(find.text('Bulan Ini'), findsOneWidget);
 
     await tester.tap(find.text('Profil'));
     await tester.pump(const Duration(milliseconds: 200));
@@ -223,6 +224,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -200));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Keluar dari Perangkat Ini'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Keluar'));

@@ -83,6 +83,9 @@ class _MockLocationService implements LocationService {
     required double endLng,
   }) =>
       distance;
+
+  @override
+  Future<void> openAppSettings() async {}
 }
 
 class _MockSelfieService implements SelfieCaptureService {

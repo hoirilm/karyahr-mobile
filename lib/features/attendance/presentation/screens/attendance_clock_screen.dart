@@ -35,9 +35,12 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
   ClockLocationSnapshot? _location;
   int? _distanceMeters;
   String? _locationError;
+  bool _locationCanOpenSettings = false;
   bool _isLoadingLocation = false;
 
   String? _selfiePath;
+  String? _selfieError;
+  bool _selfieCanOpenSettings = false;
   String? _submitError;
   bool _isSubmitting = false;
 
@@ -87,6 +90,7 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
     setState(() {
       _isLoadingLocation = true;
       _locationError = null;
+      _locationCanOpenSettings = false;
     });
 
     try {
@@ -111,8 +115,11 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
       });
     } on DeviceSensorException catch (e) {
       if (!mounted) return;
-      setState(() => _locationError = e.message);
-    } catch (_) {
+      setState(() {
+        _locationError = e.message;
+        _locationCanOpenSettings = e.canOpenSettings;
+      });
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _locationError =
@@ -126,16 +133,26 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
   }
 
   Future<void> _captureSelfie() async {
-    setState(() => _submitError = null);
+    setState(() {
+      _selfieError = null;
+      _selfieCanOpenSettings = false;
+      _submitError = null;
+    });
     try {
       final path =
           await ref.read(selfieCaptureServiceProvider).captureFrontSelfie();
       if (!mounted || path == null) return;
       setState(() => _selfiePath = path);
+    } on DeviceSensorException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _selfieError = e.message;
+        _selfieCanOpenSettings = e.canOpenSettings;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _submitError =
+        _selfieError =
             'Gagal membuka kamera. Pastikan izin kamera telah diaktifkan.';
       });
     }
@@ -296,7 +313,7 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
                         ),
                       ],
                     )
-                  else if (_locationError != null)
+                  else if (_locationError != null) ...[
                     _InlineAlert(
                       icon: Icons.location_off_rounded,
                       message: _locationError!,
@@ -305,7 +322,17 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
                       foregroundColor: isDark
                           ? const Color(0xFFFF9CA3)
                           : theme.colorScheme.error,
-                    )
+                    ),
+                    if (_locationCanOpenSettings) ...[
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            ref.read(locationServiceProvider).openAppSettings(),
+                        icon: const Icon(Icons.settings_outlined, size: 18),
+                        label: const Text('Buka Pengaturan Aplikasi'),
+                      ),
+                    ],
+                  ]
                   else if (_location != null) ...[
                     if (_location!.isMocked) ...[
                       _InlineAlert(
@@ -418,8 +445,7 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
                       ),
                       decoration: BoxDecoration(
                         color: colors.muted,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: colors.border),
+                        borderRadius: BorderRadius.circular(18),
                       ),
                       child: Column(
                         children: [
@@ -447,6 +473,27 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
                         ],
                       ),
                     ),
+                  ],
+                  if (_selfieError != null) ...[
+                    const SizedBox(height: 12),
+                    _InlineAlert(
+                      icon: Icons.no_photography_outlined,
+                      message: _selfieError!,
+                      backgroundColor:
+                          theme.colorScheme.error.withValues(alpha: 0.12),
+                      foregroundColor: isDark
+                          ? const Color(0xFFFF9CA3)
+                          : theme.colorScheme.error,
+                    ),
+                    if (_selfieCanOpenSettings) ...[
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            ref.read(locationServiceProvider).openAppSettings(),
+                        icon: const Icon(Icons.settings_outlined, size: 18),
+                        label: const Text('Buka Pengaturan Aplikasi'),
+                      ),
+                    ],
                   ],
                 ],
               ),
@@ -646,7 +693,7 @@ class _MetricMini extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: colors.muted,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
