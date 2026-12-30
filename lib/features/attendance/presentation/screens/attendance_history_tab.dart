@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/skeleton_box.dart';
 import '../../data/models/attendance_models.dart';
 import '../providers/attendance_controller.dart';
 import '../widgets/attendance_status_badge.dart';
@@ -69,9 +70,11 @@ class AttendanceHistoryTab extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
           historyAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(child: CircularProgressIndicator()),
+            loading: () => const SkeletonCardList(
+              shrinkWrap: true,
+              showSummaryCard: true,
+              padding: EdgeInsets.zero,
+              itemCount: 3,
             ),
             error: (error, _) {
               final message = error is ApiException

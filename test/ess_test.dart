@@ -263,6 +263,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(leaveRepo.cancelledId, 77);
-    expect(find.text('Dibatalkan'), findsOneWidget);
+    expect(find.text('Dibatalkan'), findsNWidgets(2));
   });
 }

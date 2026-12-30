@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/sticky_form_bar.dart';
 import '../../data/loan_repository.dart';
 import '../providers/loan_controller.dart';
 
@@ -277,21 +278,22 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: _isSubmitting ? null : _submit,
-              child: _isSubmitting
-                  ? SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.3,
-                        color: theme.colorScheme.onPrimary,
-                      ),
-                    )
-                  : const Text('Kirim Pengajuan'),
-            ),
           ],
+        ),
+      ),
+      bottomNavigationBar: StickyFormBar(
+        child: FilledButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: _isSubmitting
+              ? SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.3,
+                    color: theme.colorScheme.onPrimary,
+                  ),
+                )
+              : const Text('Kirim Pengajuan'),
         ),
       ),
     );

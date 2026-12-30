@@ -7,6 +7,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_controller.dart';
+import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../attendance/data/device_sensors.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../../payslips/presentation/providers/payslip_controller.dart';
@@ -100,36 +101,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _confirmLogout({required bool allDevices}) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          allDevices ? 'Akhiri Semua Sesi?' : 'Keluar dari KaryaHR?',
-        ),
-        content: Text(
-          allDevices
-              ? 'Semua sesi login Anda di perangkat lain akan langsung dicabut.'
-              : 'Sesi Anda pada perangkat ini akan diakhiri.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(96, 44),
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(allDevices ? 'Akhiri Semua' : 'Keluar'),
-          ),
-        ],
-      ),
+    final confirmed = await showConfirmBottomSheet(
+      context,
+      title: allDevices ? 'Akhiri Semua Sesi?' : 'Keluar dari KaryaHR?',
+      message: allDevices
+          ? 'Semua sesi login Anda di perangkat lain akan langsung dicabut.'
+          : 'Sesi Anda pada perangkat ini akan diakhiri.',
+      confirmLabel: allDevices ? 'Akhiri Semua' : 'Keluar',
+      cancelLabel: 'Batal',
     );
 
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _isLoggingOut = true);
     try {

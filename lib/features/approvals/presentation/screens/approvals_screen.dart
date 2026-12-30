@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/approval_timeline.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/skeleton_box.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../data/approval_repository.dart';
 import '../../data/models/approval_models.dart';
@@ -443,7 +445,7 @@ class ApprovalsScreen extends ConsumerWidget {
             : 'Persetujuan Tim';
 
     final body = queueAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const SkeletonCardList(itemCount: 3),
       error: (error, _) => Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -643,6 +645,8 @@ class _OvertimeVerificationBody extends StatelessWidget {
           employeeNip: item.employeeNip,
           branchCode: item.branchCode,
           status: item.status,
+          finalStageLabel: 'HR',
+          expectedManagerName: item.expectedManagerName,
           managerApproverName: item.managerApproverName,
         ),
         const SizedBox(height: 16),
@@ -782,6 +786,9 @@ class _ReimbursementVerificationBody extends StatelessWidget {
           employeeNip: item.employeeNip,
           branchCode: item.branchCode,
           status: item.status,
+          finalStageLabel: 'Finance',
+          isReimbursement: true,
+          expectedManagerName: item.expectedManagerName,
           managerApproverName: item.managerApproverName,
         ),
         const SizedBox(height: 16),
@@ -888,6 +895,8 @@ class _LeaveVerificationBody extends StatelessWidget {
           employeeNip: item.employeeNip,
           branchCode: item.branchCode,
           status: item.status,
+          finalStageLabel: 'HR',
+          expectedManagerName: item.expectedManagerName,
           managerApproverName: item.managerApproverName,
         ),
         const SizedBox(height: 16),
@@ -1190,6 +1199,9 @@ class _VerifHeader extends StatelessWidget {
     this.employeeNip,
     this.branchCode,
     required this.status,
+    this.finalStageLabel = 'HR',
+    this.isReimbursement = false,
+    this.expectedManagerName,
     this.managerApproverName,
   });
 
@@ -1197,6 +1209,9 @@ class _VerifHeader extends StatelessWidget {
   final String? employeeNip;
   final String? branchCode;
   final String status;
+  final String finalStageLabel;
+  final bool isReimbursement;
+  final String? expectedManagerName;
   final String? managerApproverName;
 
   @override
@@ -1233,15 +1248,21 @@ class _VerifHeader extends StatelessWidget {
             ),
           ),
         ],
-        if (managerApproverName != null) ...[
-          const SizedBox(height: 8),
-          _VerifChip(
-            icon: Icons.verified_user_outlined,
-            label: 'Sudah disetujui atasan: $managerApproverName',
-            bg: colors.infoBg,
-            fg: colors.infoFg,
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+          decoration: BoxDecoration(
+            color: colors.muted.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(14),
           ),
-        ],
+          child: ApprovalTimeline(
+            status: status,
+            finalStageLabel: finalStageLabel,
+            isReimbursement: isReimbursement,
+            expectedManagerName: expectedManagerName,
+            managerApproverName: managerApproverName,
+          ),
+        ),
       ],
     );
   }

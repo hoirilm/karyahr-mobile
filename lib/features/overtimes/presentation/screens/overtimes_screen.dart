@@ -6,7 +6,10 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/approval_timeline.dart';
+import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/skeleton_box.dart';
 import '../../data/models/overtime_models.dart';
 import '../../data/overtime_repository.dart';
 import '../providers/overtime_controller.dart';
@@ -19,31 +22,15 @@ class OvertimesScreen extends ConsumerWidget {
     WidgetRef ref,
     OvertimeRequestItem item,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Batalkan Pengajuan Lembur?'),
-        content: Text(
+    final confirmed = await showConfirmBottomSheet(
+      context,
+      title: 'Batalkan Pengajuan Lembur?',
+      message:
           'Pengajuan lembur tanggal ${AppFormatters.dateShortWithDay(item.workDate)} (${item.startTime}–${item.endTime}) akan dibatalkan.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Kembali'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(100, 44),
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Batalkan'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Batalkan',
+      cancelLabel: 'Kembali',
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
 
     try {
       final msg =
@@ -72,7 +59,7 @@ class OvertimesScreen extends ConsumerWidget {
         label: const Text('Ajukan'),
       ),
       body: listAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonCardList(itemCount: 4),
         error: (error, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -271,6 +258,14 @@ class OvertimesScreen extends ConsumerWidget {
                                   ),
                                 ),
                               ],
+                              const SizedBox(height: 12),
+                              ApprovalTimeline(
+                                status: item.status,
+                                finalStageLabel: 'HR',
+                                expectedManagerName: item.expectedManagerName,
+                                managerApproverName: item.managerApproverName,
+                                finalApproverName: item.hrApproverName,
+                              ),
                               if (item.canCancel) ...[
                                 const SizedBox(height: 6),
                                 Align(

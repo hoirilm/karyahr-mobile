@@ -8,6 +8,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/attachment_picker.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/attachment_picker_card.dart';
+import '../../../../core/widgets/skeleton_box.dart';
+import '../../../../core/widgets/sticky_form_bar.dart';
 import '../../data/models/reimbursement_models.dart';
 import '../../data/reimbursement_repository.dart';
 import '../providers/reimbursement_controller.dart';
@@ -132,7 +134,7 @@ class _ReimbursementFormScreenState
     return Scaffold(
       appBar: AppBar(title: const Text('Ajukan Reimbursement')),
       body: overviewAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonCardList(itemCount: 2),
         error: (error, _) => Center(
           child: Text(
             error is ApiException
@@ -395,8 +397,16 @@ class _ReimbursementFormScreenState
                     ),
                   ),
                 ],
-                const SizedBox(height: 20),
-                FilledButton(
+              ],
+            ),
+          );
+        },
+      ),
+      bottomNavigationBar: overviewAsync.whenOrNull(
+        data: (overview) => overview.categories.isEmpty
+            ? null
+            : StickyFormBar(
+                child: FilledButton(
                   onPressed: _isSubmitting ? null : () => _submit(overview),
                   child: _isSubmitting
                       ? SizedBox(
@@ -409,10 +419,7 @@ class _ReimbursementFormScreenState
                         )
                       : const Text('Kirim Klaim'),
                 ),
-              ],
-            ),
-          );
-        },
+              ),
       ),
     );
   }

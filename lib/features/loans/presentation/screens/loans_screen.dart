@@ -6,7 +6,9 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/skeleton_box.dart';
 import '../../data/loan_repository.dart';
 import '../../data/models/loan_models.dart';
 import '../providers/loan_controller.dart';
@@ -19,31 +21,15 @@ class LoansScreen extends ConsumerWidget {
     WidgetRef ref,
     LoanItem loan,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Batalkan Pengajuan?'),
-        content: Text(
+    final confirmed = await showConfirmBottomSheet(
+      context,
+      title: 'Batalkan Pengajuan?',
+      message:
           'Pengajuan ${loan.typeLabel} sebesar ${AppFormatters.rupiah(loan.principalAmount)} akan dibatalkan.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Kembali'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(100, 44),
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Batalkan'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Batalkan',
+      cancelLabel: 'Kembali',
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
 
     try {
       final msg = await ref.read(loanRepositoryProvider).cancelLoan(loan.id);
@@ -153,7 +139,7 @@ class LoansScreen extends ConsumerWidget {
         label: const Text('Ajukan'),
       ),
       body: loansAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonCardList(showSummaryCard: true),
         error: (error, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),

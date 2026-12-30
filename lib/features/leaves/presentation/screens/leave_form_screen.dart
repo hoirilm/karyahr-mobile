@@ -7,6 +7,8 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/attachment_picker.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/attachment_picker_card.dart';
+import '../../../../core/widgets/skeleton_box.dart';
+import '../../../../core/widgets/sticky_form_bar.dart';
 import '../../data/leave_repository.dart';
 import '../../data/models/leave_models.dart';
 import '../providers/leave_controller.dart';
@@ -134,7 +136,7 @@ class _LeaveFormScreenState extends ConsumerState<LeaveFormScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Ajukan Cuti / Izin')),
       body: overviewAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonCardList(itemCount: 2),
         error: (error, _) => Center(
           child: Text(
             error is ApiException ? error.message : 'Gagal memuat jenis cuti.',
@@ -316,8 +318,16 @@ class _LeaveFormScreenState extends ConsumerState<LeaveFormScreen> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 20),
-                FilledButton(
+              ],
+            ),
+          );
+        },
+      ),
+      bottomNavigationBar: overviewAsync.whenOrNull(
+        data: (overview) => overview.leaveTypes.isEmpty
+            ? null
+            : StickyFormBar(
+                child: FilledButton(
                   onPressed: _isSubmitting ? null : () => _submit(overview),
                   child: _isSubmitting
                       ? SizedBox(
@@ -330,10 +340,7 @@ class _LeaveFormScreenState extends ConsumerState<LeaveFormScreen> {
                         )
                       : const Text('Kirim Pengajuan'),
                 ),
-              ],
-            ),
-          );
-        },
+              ),
       ),
     );
   }

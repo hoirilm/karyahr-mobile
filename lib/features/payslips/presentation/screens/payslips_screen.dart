@@ -7,6 +7,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/skeleton_box.dart';
 import '../providers/payslip_controller.dart';
 
 /// Daftar Slip Gaji owner-only dengan nominal tersensor secara default.
@@ -40,7 +41,7 @@ class PayslipsScreen extends ConsumerWidget {
         ],
       ),
       body: payslipsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonCardList(itemCount: 3),
         error: (error, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),

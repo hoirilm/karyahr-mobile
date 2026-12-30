@@ -6,7 +6,10 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/approval_timeline.dart';
+import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/skeleton_box.dart';
 import '../../data/models/reimbursement_models.dart';
 import '../../data/reimbursement_repository.dart';
 import '../providers/reimbursement_controller.dart';
@@ -19,31 +22,15 @@ class ReimbursementsScreen extends ConsumerWidget {
     WidgetRef ref,
     ReimbursementClaimItem claim,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Batalkan Klaim?'),
-        content: Text(
+    final confirmed = await showConfirmBottomSheet(
+      context,
+      title: 'Batalkan Klaim?',
+      message:
           'Klaim ${claim.merchant} sebesar ${AppFormatters.rupiah(claim.amount)} akan dibatalkan.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Kembali'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(100, 44),
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Batalkan'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Batalkan',
+      cancelLabel: 'Kembali',
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
 
     try {
       final msg = await ref
@@ -73,7 +60,7 @@ class ReimbursementsScreen extends ConsumerWidget {
         label: const Text('Ajukan'),
       ),
       body: overviewAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonCardList(itemCount: 4),
         error: (error, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -365,6 +352,15 @@ class _ClaimCard extends StatelessWidget {
                 ),
               ),
             ],
+            const SizedBox(height: 12),
+            ApprovalTimeline(
+              status: claim.status,
+              finalStageLabel: 'Finance',
+              isReimbursement: true,
+              expectedManagerName: claim.expectedManagerName,
+              managerApproverName: claim.managerApproverName,
+              finalApproverName: claim.financeApproverName,
+            ),
             if (onCancel != null) ...[
               const SizedBox(height: 6),
               Align(

@@ -55,6 +55,7 @@ class LeaveApprovalItem {
     required this.daysCount,
     required this.reason,
     this.managerApproverName,
+    this.expectedManagerName,
     this.attachmentId,
     this.attachmentMime,
     this.attachmentName,
@@ -72,6 +73,7 @@ class LeaveApprovalItem {
   final double daysCount;
   final String reason;
   final String? managerApproverName;
+  final String? expectedManagerName;
   final String? attachmentId;
   final String? attachmentMime;
   final String? attachmentName;
@@ -97,6 +99,7 @@ class LeaveApprovalItem {
       daysCount: _toDouble(json['days_count']),
       reason: (json['reason'] ?? '').toString(),
       managerApproverName: _toNullableString(json['manager_approver_name']),
+      expectedManagerName: _toNullableString(json['expected_manager_name']),
       attachmentId: _toNullableString(json['attachment_id']),
       attachmentMime: _toNullableString(json['attachment_mime']),
       attachmentName: _toNullableString(json['attachment_name']),
@@ -171,6 +174,7 @@ class OvertimeApprovalItem {
     required this.durationMinutes,
     required this.reason,
     this.managerApproverName,
+    this.expectedManagerName,
     required this.status,
     this.schedule,
     this.attendanceRecord,
@@ -187,6 +191,7 @@ class OvertimeApprovalItem {
   final int durationMinutes;
   final String reason;
   final String? managerApproverName;
+  final String? expectedManagerName;
   final String status;
   final OvertimeScheduleSnapshot? schedule;
   final OvertimeAttendanceSnapshot? attendanceRecord;
@@ -207,6 +212,7 @@ class OvertimeApprovalItem {
       durationMinutes: _toInt(json['duration_minutes']) ?? 0,
       reason: (json['reason'] ?? '').toString(),
       managerApproverName: _toNullableString(json['manager_approver_name']),
+      expectedManagerName: _toNullableString(json['expected_manager_name']),
       status: (json['status'] ?? '').toString(),
       schedule: rawSchedule is Map<String, dynamic>
           ? OvertimeScheduleSnapshot.fromJson(rawSchedule)
@@ -274,6 +280,7 @@ class ReimbursementApprovalItem {
     required this.description,
     this.payoutMethod,
     this.managerApproverName,
+    this.expectedManagerName,
     this.receiptId,
     this.receiptMime,
     this.receiptName,
@@ -295,6 +302,7 @@ class ReimbursementApprovalItem {
   final String description;
   final String? payoutMethod;
   final String? managerApproverName;
+  final String? expectedManagerName;
   final String? receiptId;
   final String? receiptMime;
   final String? receiptName;
@@ -330,6 +338,7 @@ class ReimbursementApprovalItem {
       description: (json['description'] ?? '').toString(),
       payoutMethod: _toNullableString(json['payout_method']),
       managerApproverName: _toNullableString(json['manager_approver_name']),
+      expectedManagerName: _toNullableString(json['expected_manager_name']),
       receiptId: _toNullableString(json['receipt_id']),
       receiptMime: _toNullableString(json['receipt_mime']),
       receiptName: _toNullableString(json['receipt_name']),

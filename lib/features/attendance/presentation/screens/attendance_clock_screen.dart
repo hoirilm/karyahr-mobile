@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/sticky_form_bar.dart';
 import '../../../auth/data/models/auth_models.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../data/device_sensors.dart';
@@ -526,32 +527,33 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
                     : theme.colorScheme.error,
               ),
             ],
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: _isSubmitting ? null : _submit,
-              icon: _isSubmitting
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.3,
-                        color: theme.colorScheme.onPrimary,
-                      ),
-                    )
-                  : Icon(
-                      widget.isClockOut
-                          ? Icons.logout_rounded
-                          : Icons.login_rounded,
-                    ),
-              label: Text(
-                _isSubmitting
-                    ? 'Mengirim...'
-                    : widget.isClockOut
-                        ? 'Kirim Clock-Out'
-                        : 'Kirim Clock-In',
-              ),
-            ),
           ],
+        ),
+      ),
+      bottomNavigationBar: StickyFormBar(
+        child: FilledButton.icon(
+          onPressed: _isSubmitting ? null : _submit,
+          icon: _isSubmitting
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.3,
+                    color: theme.colorScheme.onPrimary,
+                  ),
+                )
+              : Icon(
+                  widget.isClockOut
+                      ? Icons.logout_rounded
+                      : Icons.login_rounded,
+                ),
+          label: Text(
+            _isSubmitting
+                ? 'Mengirim...'
+                : widget.isClockOut
+                    ? 'Kirim Clock-Out'
+                    : 'Kirim Clock-In',
+          ),
         ),
       ),
     );

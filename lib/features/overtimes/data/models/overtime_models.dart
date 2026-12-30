@@ -9,6 +9,7 @@ class OvertimeRequestItem {
     required this.reason,
     required this.status,
     this.managerApproverName,
+    this.expectedManagerName,
     this.hrApproverName,
     this.decisionNote,
   });
@@ -21,6 +22,7 @@ class OvertimeRequestItem {
   final String reason;
   final String status;
   final String? managerApproverName;
+  final String? expectedManagerName;
   final String? hrApproverName;
   final String? decisionNote;
 
@@ -37,6 +39,7 @@ class OvertimeRequestItem {
       reason: (json['reason'] ?? '').toString(),
       status: (json['status'] ?? '').toString(),
       managerApproverName: _toNullableString(json['manager_approver_name']),
+      expectedManagerName: _toNullableString(json['expected_manager_name']),
       hrApproverName: _toNullableString(json['hr_approver_name']),
       decisionNote: _toNullableString(json['decision_note']),
     );

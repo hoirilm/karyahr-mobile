@@ -94,6 +94,7 @@ class ReimbursementClaimItem {
     required this.status,
     this.receiptUrl,
     this.managerApproverName,
+    this.expectedManagerName,
     this.financeApproverName,
     this.decisionNote,
     this.paidAt,
@@ -111,6 +112,7 @@ class ReimbursementClaimItem {
   /// Temporary signed URL (TTL 15 menit) — **jangan** disimpan ke storage persisten.
   final String? receiptUrl;
   final String? managerApproverName;
+  final String? expectedManagerName;
   final String? financeApproverName;
   final String? decisionNote;
   final String? paidAt;
@@ -136,6 +138,7 @@ class ReimbursementClaimItem {
       status: (json['status'] ?? '').toString(),
       receiptUrl: _toNullableString(json['receipt_url']),
       managerApproverName: _toNullableString(json['manager_approver_name']),
+      expectedManagerName: _toNullableString(json['expected_manager_name']),
       financeApproverName: _toNullableString(json['finance_approver_name']),
       decisionNote: _toNullableString(json['decision_note']),
       paidAt: _toNullableString(json['paid_at']),

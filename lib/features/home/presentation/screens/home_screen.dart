@@ -9,12 +9,14 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/floating_pill_nav_bar.dart';
+import '../../../../core/widgets/skeleton_box.dart';
 import '../../../approvals/presentation/providers/approval_controller.dart';
 import '../../../attendance/data/models/attendance_models.dart';
 import '../../../attendance/presentation/providers/attendance_controller.dart';
 import '../../../attendance/presentation/screens/attendance_history_tab.dart';
 import '../../../attendance/presentation/widgets/attendance_status_badge.dart';
 import '../../../attendance/presentation/widgets/server_clock_text.dart';
+import '../../../attendance/presentation/widgets/working_hours_counter.dart';
 import '../../../auth/data/models/auth_models.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../../auth/presentation/widgets/user_avatar.dart';
@@ -437,7 +439,7 @@ class _HeroLoadingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-      height: 240,
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
         gradient: LinearGradient(
@@ -448,8 +450,37 @@ class _HeroLoadingCard extends StatelessWidget {
               : const [Color(0xFF008476), Color(0xFF005C52)],
         ),
       ),
-      alignment: Alignment.center,
-      child: const CircularProgressIndicator(color: Colors.white),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBox(width: 120, height: 26, borderRadius: 8),
+                  SizedBox(height: 6),
+                  SkeletonBox(width: 150, height: 12, borderRadius: 6),
+                ],
+              ),
+              Spacer(),
+              SkeletonBox(width: 84, height: 24, borderRadius: 999),
+            ],
+          ),
+          SizedBox(height: 16),
+          SkeletonBox(width: 210, height: 12, borderRadius: 6),
+          SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(child: SkeletonBox(height: 76, borderRadius: 18)),
+              SizedBox(width: 10),
+              Expanded(child: SkeletonBox(height: 76, borderRadius: 18)),
+            ],
+          ),
+          SizedBox(height: 18),
+          SkeletonBox(height: 50, borderRadius: 999),
+        ],
+      ),
     );
   }
 }
@@ -564,6 +595,17 @@ class _TodayHeroCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+          if (hasIn && !hasOut && record?.clockInAt != null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: WorkingHoursCounter(
+                clockInAtRaw: record!.clockInAt!,
+                serverNowRaw: today.serverNowRaw,
+                fetchedAtUtc: today.fetchedAtUtc,
+              ),
             ),
           ],
           if (record?.needsReview == true) ...[
