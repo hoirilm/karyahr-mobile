@@ -9,6 +9,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../attendance/data/device_sensors.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
+import '../../../auth/presentation/widgets/user_avatar.dart';
 import '../../../payslips/presentation/providers/payslip_controller.dart';
 
 /// Halaman Pengaturan terpisah: tema, keamanan (ganti kata sandi & sesi),
@@ -128,7 +129,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          const _GroupLabel('Keamanan Akun'),
+          const _GroupLabel('Akun & Keamanan'),
           Card(
             child: Column(
               children: [
@@ -140,6 +141,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   shape: const RoundedRectangleBorder(
                     borderRadius:
                         BorderRadius.vertical(top: Radius.circular(24)),
+                  ),
+                  leading: _IconPill(
+                    icon: Icons.account_circle_outlined,
+                    bg: colors.infoBg,
+                    fg: colors.infoFg,
+                  ),
+                  title: const Text(
+                    'Foto Profil',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text('Ganti atau hapus foto akun Anda'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showAvatarPickerSheet(context, ref),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 18),
+                  child: Divider(),
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 4,
                   ),
                   leading: _IconPill(
                     icon: Icons.lock_reset_rounded,

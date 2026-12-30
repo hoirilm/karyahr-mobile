@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_client.dart';
@@ -133,6 +135,18 @@ class AuthController extends Notifier<AuthState> {
     state = AuthState.authenticated(user);
   }
 
+  Future<String> updateAvatar(String filePath) async {
+    final result = await ref.read(authRepositoryProvider).uploadAvatar(filePath);
+    state = AuthState.authenticated(result.user);
+    return result.message;
+  }
+
+  Future<String> removeAvatar() async {
+    final result = await ref.read(authRepositoryProvider).removeAvatar();
+    state = AuthState.authenticated(result.user);
+    return result.message;
+  }
+
   Future<void> logout() async {
     final repo = ref.read(authRepositoryProvider);
     await repo.logout();
@@ -162,3 +176,13 @@ class AuthController extends Notifier<AuthState> {
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );
+
+/// Bytes foto profil pengguna (in-memory only, otomatis dibuang saat tidak dipakai).
+final userAvatarBytesProvider = FutureProvider.autoDispose
+    .family<Uint8List, String>((ref, attachmentId) async {
+  final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
+  if (userId == null) {
+    throw StateError('Pengguna belum terautentikasi.');
+  }
+  return ref.read(authRepositoryProvider).fetchAvatarBytes(attachmentId);
+});

@@ -17,6 +17,7 @@ import '../../../attendance/presentation/widgets/attendance_status_badge.dart';
 import '../../../attendance/presentation/widgets/server_clock_text.dart';
 import '../../../auth/data/models/auth_models.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
+import '../../../auth/presentation/widgets/user_avatar.dart';
 import '../../../leaves/presentation/providers/leave_controller.dart';
 
 /// Shell utama KaryaHR dengan 4 tab berbeda peran (tanpa duplikasi):
@@ -186,31 +187,7 @@ class _DashboardTab extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [theme.colorScheme.primary, colors.ring],
-                  ),
-                ),
-                child: CircleAvatar(
-                  radius: 23,
-                  backgroundColor: colors.card,
-                  child: CircleAvatar(
-                    radius: 21,
-                    backgroundColor: colors.accent,
-                    foregroundColor: colors.accentForeground,
-                    child: Text(
-                      AppFormatters.initials(user.displayName),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: colors.accentForeground,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              UserAvatar(user: user, radius: 21),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -1267,30 +1244,11 @@ class _ProfileTab extends ConsumerWidget {
         children: [
           Column(
             children: [
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [theme.colorScheme.primary, colors.ring],
-                  ),
-                ),
-                child: CircleAvatar(
-                  radius: 38,
-                  backgroundColor: colors.card,
-                  child: CircleAvatar(
-                    radius: 34,
-                    backgroundColor: colors.accent,
-                    foregroundColor: colors.accentForeground,
-                    child: Text(
-                      AppFormatters.initials(user.displayName),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: colors.accentForeground,
-                      ),
-                    ),
-                  ),
-                ),
+              UserAvatar(
+                user: user,
+                radius: 38,
+                showEditBadge: true,
+                onTap: () => showAvatarPickerSheet(context, ref),
               ),
               const SizedBox(height: 12),
               Text(
@@ -1494,39 +1452,6 @@ class _ProfileTab extends ConsumerWidget {
                   ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Card(
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 18,
-                vertical: 6,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: colors.muted,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  Icons.settings_outlined,
-                  color: theme.colorScheme.primary,
-                  size: 20,
-                ),
-              ),
-              title: const Text(
-                'Pengaturan',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: const Text(
-                'Tema, ganti kata sandi, privasi & keluar',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => context.push(AppRoutes.settings),
             ),
           ),
         ],

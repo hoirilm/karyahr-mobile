@@ -224,7 +224,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -450));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Keluar dari Perangkat Ini'));
     await tester.pumpAndSettle();

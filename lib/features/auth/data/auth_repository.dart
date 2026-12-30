@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
@@ -95,6 +98,48 @@ class AuthRepository {
     );
     return (response.data?['message'] as String?)?.trim() ??
         'Kata sandi berhasil diperbarui.';
+  }
+
+  Future<({String message, AuthUser user})> uploadAvatar(String filePath) async {
+    final formData = FormData.fromMap({
+      'avatar': await MultipartFile.fromFile(
+        filePath,
+        filename: filePath.split('/').last,
+      ),
+    });
+    final response = await _apiClient.postMultipart(
+      '/auth/avatar',
+      formData: formData,
+    );
+    final rawUser = response.data?['user'];
+    if (rawUser is! Map<String, dynamic>) {
+      throw const ApiException(message: 'Respons profil pengguna tidak valid.');
+    }
+    return (
+      message: (response.data?['message'] as String?)?.trim() ??
+          'Foto profil berhasil diperbarui.',
+      user: AuthUser.fromJson(rawUser),
+    );
+  }
+
+  Future<({String message, AuthUser user})> removeAvatar() async {
+    final response = await _apiClient.delete('/auth/avatar');
+    final rawUser = response.data?['user'];
+    if (rawUser is! Map<String, dynamic>) {
+      throw const ApiException(message: 'Respons profil pengguna tidak valid.');
+    }
+    return (
+      message: (response.data?['message'] as String?)?.trim() ??
+          'Foto profil berhasil dihapus.',
+      user: AuthUser.fromJson(rawUser),
+    );
+  }
+
+  Future<Uint8List> fetchAvatarBytes(String attachmentId) {
+    return _apiClient.getBytes(
+      '/attachments/$attachmentId',
+      queryParameters: const {'inline': 1},
+    );
   }
 }
 

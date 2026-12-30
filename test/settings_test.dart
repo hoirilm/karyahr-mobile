@@ -120,12 +120,21 @@ void main() {
     await tester.tap(find.text('Profil'));
     await tester.pump(const Duration(milliseconds: 200));
 
+    // Pastikan menu Pengaturan di bagian bawah sudah dihilangkan (cukup ikon gerigi).
+    expect(find.text('Pengaturan'), findsNothing);
+    expect(find.byTooltip('Pengaturan'), findsOneWidget);
+
     await tester.tap(find.byTooltip('Pengaturan'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('Tema Aplikasi'), findsOneWidget);
+    expect(find.text('Foto Profil'), findsOneWidget);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
     expect(find.text('Sembunyikan Nominal Gaji'), findsOneWidget);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 300));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Ganti Kata Sandi'));
     await tester.pump();

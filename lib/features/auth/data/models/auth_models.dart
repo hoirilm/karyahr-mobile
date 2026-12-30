@@ -4,6 +4,7 @@ class AuthUser {
     required this.id,
     required this.name,
     required this.email,
+    this.avatarAttachmentId,
     required this.roles,
     required this.permissions,
     this.employee,
@@ -12,6 +13,7 @@ class AuthUser {
   final int id;
   final String name;
   final String email;
+  final String? avatarAttachmentId;
   final List<UserRole> roles;
   final UserPermissions permissions;
   final EmployeeInfo? employee;
@@ -44,6 +46,7 @@ class AuthUser {
       id: _toInt(json['id']) ?? 0,
       name: (json['name'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
+      avatarAttachmentId: _toNullableString(json['avatar_attachment_id']),
       roles: roles,
       permissions: permissions,
       employee: employee,

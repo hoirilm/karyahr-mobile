@@ -137,6 +137,14 @@ class ApiClient {
     }
   }
 
+  Future<Response<Map<String, dynamic>>> delete(String path) async {
+    try {
+      return await _dio.delete<Map<String, dynamic>>(path);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
   Future<Response<Map<String, dynamic>>> postMultipart(
     String path, {
     required FormData formData,
