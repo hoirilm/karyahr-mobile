@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:printing/printing.dart';
 
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/security/biometric_gate.dart';
@@ -7,7 +8,9 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/request_status_badge.dart';
 import '../../../../core/widgets/skeleton_box.dart';
+import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../data/models/payslip_models.dart';
+import '../../utils/payslip_pdf_generator.dart';
 import '../providers/payslip_controller.dart';
 
 class PayslipDetailScreen extends ConsumerWidget {
@@ -46,6 +49,36 @@ class PayslipDetailScreen extends ConsumerWidget {
     ref.read(payslipVisibilityProvider.notifier).setVisible(true);
   }
 
+  Future<void> _exportPdf(
+    BuildContext context,
+    WidgetRef ref,
+    PayslipDetail detail,
+  ) async {
+    final status = await ref.read(biometricGateProvider).authenticate(
+          reason: 'Verifikasi identitas untuk mengunduh/membagikan slip gaji.',
+        );
+    if (!context.mounted) return;
+    if (status == BiometricAuthStatus.cancelled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Verifikasi dibatalkan.')),
+      );
+      return;
+    }
+
+    try {
+      final user = ref.read(authControllerProvider).user;
+      final bytes = await buildPayslipPdfBytes(detail: detail, user: user);
+      final fileName =
+          'Slip_Gaji_${detail.periodKey}_${user?.employee?.nip ?? 'KaryaHR'}.pdf';
+      await Printing.sharePdf(bytes: bytes, filename: fileName);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal membuat PDF slip gaji.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(payslipDetailProvider(publicId));
@@ -57,6 +90,12 @@ class PayslipDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Detail Slip Gaji'),
         actions: [
+          if (detailAsync.value != null)
+            IconButton(
+              onPressed: () => _exportPdf(context, ref, detailAsync.value!),
+              tooltip: 'Unduh / Bagikan PDF',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+            ),
           IconButton(
             onPressed: () => _toggleVisibility(context, ref, isVisible),
             tooltip: isVisible ? 'Sembunyikan nominal' : 'Tampilkan nominal',

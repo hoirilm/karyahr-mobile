@@ -21,6 +21,7 @@ import '../../../auth/data/models/auth_models.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../../auth/presentation/widgets/user_avatar.dart';
 import '../../../leaves/presentation/providers/leave_controller.dart';
+import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../profile/presentation/widgets/digital_id_card_sheet.dart';
 
 /// Shell utama KaryaHR dengan 4 tab berbeda peran (tanpa duplikasi):
@@ -52,6 +53,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final pendingApprovals = user.permissions.approveTeam
         ? (ref.watch(approvalsQueueProvider).value?.totalCount ?? 0)
         : 0;
+    final actionableNotifs = ref.watch(actionableNotificationCountProvider);
 
     final navItems = [
       const FloatingNavItem(
@@ -116,7 +118,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 icon: const Icon(Icons.settings_outlined, size: 20),
               ),
             ),
-          ] else
+          ] else ...[
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: IconButton.filledTonal(
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.muted,
+                  foregroundColor: theme.colorScheme.onSurface,
+                  minimumSize: const Size(40, 40),
+                ),
+                onPressed: () => context.push(AppRoutes.notifications),
+                tooltip: 'Notifikasi',
+                icon: Badge(
+                  isLabelVisible: actionableNotifs > 0,
+                  backgroundColor: theme.colorScheme.error,
+                  child: const Icon(Icons.notifications_outlined, size: 20),
+                ),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: IconButton.filledTonal(
@@ -137,6 +156,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
             ),
+          ],
         ],
       ),
       body: IndexedStack(

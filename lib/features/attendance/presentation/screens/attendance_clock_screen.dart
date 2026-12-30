@@ -13,6 +13,9 @@ import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../data/device_sensors.dart';
 import '../../data/models/attendance_models.dart';
 import '../providers/attendance_controller.dart';
+import '../widgets/geofence_map_preview.dart';
+import '../widgets/selfie_guide_sheet.dart';
+import 'selfie_camera_screen.dart';
 
 /// Layar Clock-In dan Clock-Out dengan pilihan WFO/WFA, lokasi GPS + kalkulasi
 /// jarak geofence, deteksi mock GPS, foto selfie kamera depan, dan catatan.
@@ -139,6 +142,15 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
       _selfieCanOpenSettings = false;
       _submitError = null;
     });
+
+    final result = await SelfieCameraScreen.open(context);
+    if (!mounted || result == null) return;
+
+    if (!result.useSystemFallback && result.path != null) {
+      setState(() => _selfiePath = result.path);
+      return;
+    }
+
     try {
       final path =
           await ref.read(selfieCaptureServiceProvider).captureFrontSelfie();
@@ -352,6 +364,17 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
                       isOutside: _isOutsideGeofence,
                     ),
                     const SizedBox(height: 10),
+                    GeofenceMapPreview(
+                      userLat: _location!.latitude,
+                      userLng: _location!.longitude,
+                      branchLat: branch?.latitude,
+                      branchLng: branch?.longitude,
+                      radiusMeters: branch?.geofenceRadiusM,
+                      workMode: _workMode,
+                      isOutside: _isOutsideGeofence,
+                      branchName: branch?.name,
+                    ),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
@@ -404,17 +427,23 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
                 children: [
                   if (_selfiePath != null) ...[
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(18),
                       child: AspectRatio(
                         aspectRatio: 4 / 3,
-                        child: Image.file(
-                          File(_selfiePath!),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Container(
-                            color: colors.muted,
-                            alignment: Alignment.center,
-                            child: const Text('Pratinjau selfie tersimpan'),
-                          ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.file(
+                              File(_selfiePath!),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                color: colors.muted,
+                                alignment: Alignment.center,
+                                child: const Text('Pratinjau selfie tersimpan'),
+                              ),
+                            ),
+                            const SelfieOvalOverlay(),
+                          ],
                         ),
                       ),
                     ),

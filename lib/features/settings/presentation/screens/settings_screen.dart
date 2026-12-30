@@ -392,9 +392,10 @@ class _SettingsRow extends StatelessWidget {
                 ),
               ),
               if (trailingText != null)
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 10),
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
                     child: Text(
                       trailingText!,
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -403,6 +404,7 @@ class _SettingsRow extends StatelessWidget {
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
                     ),
                   ),
                 ),

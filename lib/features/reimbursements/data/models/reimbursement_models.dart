@@ -92,6 +92,9 @@ class ReimbursementClaimItem {
     required this.description,
     this.payoutMethod,
     required this.status,
+    this.receiptId,
+    this.receiptMime,
+    this.receiptName,
     this.receiptUrl,
     this.managerApproverName,
     this.expectedManagerName,
@@ -110,12 +113,21 @@ class ReimbursementClaimItem {
   final String status;
 
   /// Temporary signed URL (TTL 15 menit) — **jangan** disimpan ke storage persisten.
+  final String? receiptId;
+  final String? receiptMime;
+  final String? receiptName;
   final String? receiptUrl;
   final String? managerApproverName;
   final String? expectedManagerName;
   final String? financeApproverName;
   final String? decisionNote;
   final String? paidAt;
+
+  bool get hasReceipt =>
+      (receiptId != null && receiptId!.isNotEmpty) || receiptUrl != null;
+
+  bool get isImageReceipt =>
+      receiptMime != null && receiptMime!.startsWith('image/');
 
   bool get canCancel =>
       status == 'pending_manager' || status == 'pending_finance';
@@ -136,6 +148,9 @@ class ReimbursementClaimItem {
       description: (json['description'] ?? '').toString(),
       payoutMethod: _toNullableString(json['payout_method']),
       status: (json['status'] ?? '').toString(),
+      receiptId: _toNullableString(json['receipt_id']),
+      receiptMime: _toNullableString(json['receipt_mime']),
+      receiptName: _toNullableString(json['receipt_name']),
       receiptUrl: _toNullableString(json['receipt_url']),
       managerApproverName: _toNullableString(json['manager_approver_name']),
       expectedManagerName: _toNullableString(json['expected_manager_name']),

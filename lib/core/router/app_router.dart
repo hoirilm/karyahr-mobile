@@ -12,6 +12,7 @@ import '../../features/leaves/presentation/screens/leave_form_screen.dart';
 import '../../features/leaves/presentation/screens/leaves_screen.dart';
 import '../../features/loans/presentation/screens/loan_form_screen.dart';
 import '../../features/loans/presentation/screens/loans_screen.dart';
+import '../../features/notifications/presentation/screens/notifications_screen.dart';
 import '../../features/overtimes/presentation/screens/overtime_form_screen.dart';
 import '../../features/overtimes/presentation/screens/overtimes_screen.dart';
 import '../../features/payslips/presentation/screens/payslip_detail_screen.dart';
@@ -36,6 +37,7 @@ abstract final class AppRoutes {
   static const String payslips = '/payslips';
   static const String loans = '/loans';
   static const String loanNew = '/loans/new';
+  static const String notifications = '/notifications';
   static const String settings = '/settings';
   static const String settingsPassword = '/settings/password';
 }
@@ -143,6 +145,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.loanNew,
         builder: (context, state) => const LoanFormScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.notifications,
+        builder: (context, state) => const NotificationsScreen(),
       ),
       GoRoute(
         path: AppRoutes.settings,

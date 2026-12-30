@@ -46,6 +46,11 @@ dependencies:
   file_picker: ^13.6.3
   qr_flutter: ^4.1.0
   local_auth: ^3.0.4
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
+  pdf: ^3.14.0
+  printing: ^6.0.0
+  camera: ^0.12.2
 
 dev_dependencies:
   flutter_test:
