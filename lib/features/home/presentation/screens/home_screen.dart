@@ -187,7 +187,17 @@ class _DashboardTab extends ConsumerWidget {
         children: [
           Row(
             children: [
-              UserAvatar(user: user, radius: 21),
+              UserAvatar(
+                user: user,
+                radius: 21,
+                heroTag: 'user-avatar-home-${user.id}',
+                onTap: () => showAvatarPreviewDialog(
+                  context,
+                  ref,
+                  user,
+                  heroTag: 'user-avatar-home-${user.id}',
+                ),
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -1247,8 +1257,15 @@ class _ProfileTab extends ConsumerWidget {
               UserAvatar(
                 user: user,
                 radius: 38,
+                heroTag: 'user-avatar-profile-${user.id}',
                 showEditBadge: true,
-                onTap: () => showAvatarPickerSheet(context, ref),
+                onTap: () => showAvatarPreviewDialog(
+                  context,
+                  ref,
+                  user,
+                  heroTag: 'user-avatar-profile-${user.id}',
+                ),
+                onEditTap: () => showAvatarPickerSheet(context, ref),
               ),
               const SizedBox(height: 12),
               Text(
