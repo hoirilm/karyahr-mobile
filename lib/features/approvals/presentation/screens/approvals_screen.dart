@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,7 +28,11 @@ class ApprovalsScreen extends ConsumerWidget {
     required String subtitle,
     required String decision,
     required bool showPayoutOption,
-    required Future<String> Function(String? note, String? payoutMethod) onSubmit,
+    int? initialApprovedMinutes,
+    int? maxApprovedMinutes,
+    int? initialApprovedAmount,
+    int? maxApprovedAmount,
+    required Future<String> Function(_DecisionSheetResult result) onSubmit,
   }) async {
     final result = await showModalBottomSheet<_DecisionSheetResult>(
       context: context,
@@ -42,13 +47,17 @@ class ApprovalsScreen extends ConsumerWidget {
         subtitle: subtitle,
         isApprove: decision == 'approve',
         showPayoutOption: showPayoutOption,
+        initialApprovedMinutes: initialApprovedMinutes,
+        maxApprovedMinutes: maxApprovedMinutes,
+        initialApprovedAmount: initialApprovedAmount,
+        maxApprovedAmount: maxApprovedAmount,
       ),
     );
 
     if (result == null || !context.mounted) return;
 
     try {
-      final msg = await onSubmit(result.note, result.payoutMethod);
+      final msg = await onSubmit(result);
       ref.invalidate(approvalsQueueProvider);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
@@ -67,10 +76,12 @@ class ApprovalsScreen extends ConsumerWidget {
     required String decisionTitle,
     required String decisionSubtitle,
     required bool showPayoutOption,
-    required Future<String> Function(String? note, String? payoutMethod)
-        onApprove,
-    required Future<String> Function(String? note, String? payoutMethod)
-        onReject,
+    int? initialApprovedMinutes,
+    int? maxApprovedMinutes,
+    int? initialApprovedAmount,
+    int? maxApprovedAmount,
+    required Future<String> Function(_DecisionSheetResult result) onApprove,
+    required Future<String> Function(_DecisionSheetResult result) onReject,
   }) async {
     final chosenDecision = await showModalBottomSheet<String>(
       context: context,
@@ -166,6 +177,10 @@ class ApprovalsScreen extends ConsumerWidget {
       subtitle: decisionSubtitle,
       decision: chosenDecision,
       showPayoutOption: showPayoutOption,
+      initialApprovedMinutes: initialApprovedMinutes,
+      maxApprovedMinutes: maxApprovedMinutes,
+      initialApprovedAmount: initialApprovedAmount,
+      maxApprovedAmount: maxApprovedAmount,
       onSubmit: chosenDecision == 'approve' ? onApprove : onReject,
     );
   }
@@ -267,15 +282,15 @@ class ApprovalsScreen extends ConsumerWidget {
                 decisionSubtitle: '${item.employeeName} • ${item.leaveType}',
                 showPayoutOption: false,
                 content: _LeaveVerificationBody(item: item),
-                onApprove: (note, _) => repo.decideLeave(
+                onApprove: (res) => repo.decideLeave(
                   id: item.id,
                   decision: 'approve',
-                  decisionNote: note,
+                  decisionNote: res.note,
                 ),
-                onReject: (note, _) => repo.decideLeave(
+                onReject: (res) => repo.decideLeave(
                   id: item.id,
                   decision: 'reject',
-                  decisionNote: note,
+                  decisionNote: res.note,
                 ),
               ),
               onApprove: () => _openDecisionSheet(
@@ -285,10 +300,10 @@ class ApprovalsScreen extends ConsumerWidget {
                 subtitle: '${item.employeeName} • ${item.leaveType}',
                 decision: 'approve',
                 showPayoutOption: false,
-                onSubmit: (note, _) => repo.decideLeave(
+                onSubmit: (res) => repo.decideLeave(
                   id: item.id,
                   decision: 'approve',
-                  decisionNote: note,
+                  decisionNote: res.note,
                 ),
               ),
               onReject: () => _openDecisionSheet(
@@ -298,10 +313,10 @@ class ApprovalsScreen extends ConsumerWidget {
                 subtitle: '${item.employeeName} • ${item.leaveType}',
                 decision: 'reject',
                 showPayoutOption: false,
-                onSubmit: (note, _) => repo.decideLeave(
+                onSubmit: (res) => repo.decideLeave(
                   id: item.id,
                   decision: 'reject',
-                  decisionNote: note,
+                  decisionNote: res.note,
                 ),
               ),
             ),
@@ -328,16 +343,23 @@ class ApprovalsScreen extends ConsumerWidget {
                 decisionTitle: 'Lembur',
                 decisionSubtitle: '${item.employeeName} • ${item.workDate}',
                 showPayoutOption: false,
+                initialApprovedMinutes: manageAttendance && item.status == 'pending_hr'
+                    ? (item.approvedMinutes ?? item.durationMinutes)
+                    : null,
+                maxApprovedMinutes: manageAttendance && item.status == 'pending_hr'
+                    ? item.durationMinutes
+                    : null,
                 content: _OvertimeVerificationBody(item: item),
-                onApprove: (note, _) => repo.decideOvertime(
+                onApprove: (res) => repo.decideOvertime(
                   id: item.id,
                   decision: 'approve',
-                  decisionNote: note,
+                  decisionNote: res.note,
+                  approvedMinutes: res.approvedMinutes,
                 ),
-                onReject: (note, _) => repo.decideOvertime(
+                onReject: (res) => repo.decideOvertime(
                   id: item.id,
                   decision: 'reject',
-                  decisionNote: note,
+                  decisionNote: res.note,
                 ),
               ),
               onApprove: () => _openDecisionSheet(
@@ -347,10 +369,17 @@ class ApprovalsScreen extends ConsumerWidget {
                 subtitle: '${item.employeeName} • ${item.workDate}',
                 decision: 'approve',
                 showPayoutOption: false,
-                onSubmit: (note, _) => repo.decideOvertime(
+                initialApprovedMinutes: manageAttendance && item.status == 'pending_hr'
+                    ? (item.approvedMinutes ?? item.durationMinutes)
+                    : null,
+                maxApprovedMinutes: manageAttendance && item.status == 'pending_hr'
+                    ? item.durationMinutes
+                    : null,
+                onSubmit: (res) => repo.decideOvertime(
                   id: item.id,
                   decision: 'approve',
-                  decisionNote: note,
+                  decisionNote: res.note,
+                  approvedMinutes: res.approvedMinutes,
                 ),
               ),
               onReject: () => _openDecisionSheet(
@@ -360,10 +389,10 @@ class ApprovalsScreen extends ConsumerWidget {
                 subtitle: '${item.employeeName} • ${item.workDate}',
                 decision: 'reject',
                 showPayoutOption: false,
-                onSubmit: (note, _) => repo.decideOvertime(
+                onSubmit: (res) => repo.decideOvertime(
                   id: item.id,
                   decision: 'reject',
-                  decisionNote: note,
+                  decisionNote: res.note,
                 ),
               ),
             ),
@@ -393,17 +422,26 @@ class ApprovalsScreen extends ConsumerWidget {
                     '${item.employeeName} • ${AppFormatters.rupiah(item.amount)}',
                 showPayoutOption:
                     manageReimbursements && item.status == 'pending_finance',
+                initialApprovedAmount:
+                    manageReimbursements && item.status == 'pending_finance'
+                        ? item.amount
+                        : null,
+                maxApprovedAmount:
+                    manageReimbursements && item.status == 'pending_finance'
+                        ? item.amount
+                        : null,
                 content: _ReimbursementVerificationBody(item: item),
-                onApprove: (note, payout) => repo.decideReimbursement(
+                onApprove: (res) => repo.decideReimbursement(
                   publicId: item.publicId,
                   decision: 'approve',
-                  decisionNote: note,
-                  payoutMethod: payout,
+                  decisionNote: res.note,
+                  payoutMethod: res.payoutMethod,
+                  approvedAmount: res.approvedAmount,
                 ),
-                onReject: (note, _) => repo.decideReimbursement(
+                onReject: (res) => repo.decideReimbursement(
                   publicId: item.publicId,
                   decision: 'reject',
-                  decisionNote: note,
+                  decisionNote: res.note,
                 ),
               ),
               onApprove: () => _openDecisionSheet(
@@ -415,11 +453,20 @@ class ApprovalsScreen extends ConsumerWidget {
                 decision: 'approve',
                 showPayoutOption:
                     manageReimbursements && item.status == 'pending_finance',
-                onSubmit: (note, payout) => repo.decideReimbursement(
+                initialApprovedAmount:
+                    manageReimbursements && item.status == 'pending_finance'
+                        ? item.amount
+                        : null,
+                maxApprovedAmount:
+                    manageReimbursements && item.status == 'pending_finance'
+                        ? item.amount
+                        : null,
+                onSubmit: (res) => repo.decideReimbursement(
                   publicId: item.publicId,
                   decision: 'approve',
-                  decisionNote: note,
-                  payoutMethod: payout,
+                  decisionNote: res.note,
+                  payoutMethod: res.payoutMethod,
+                  approvedAmount: res.approvedAmount,
                 ),
               ),
               onReject: () => _openDecisionSheet(
@@ -430,10 +477,10 @@ class ApprovalsScreen extends ConsumerWidget {
                     '${item.employeeName} • ${AppFormatters.rupiah(item.amount)}',
                 decision: 'reject',
                 showPayoutOption: false,
-                onSubmit: (note, _) => repo.decideReimbursement(
+                onSubmit: (res) => repo.decideReimbursement(
                   publicId: item.publicId,
                   decision: 'reject',
-                  decisionNote: note,
+                  decisionNote: res.note,
                 ),
               ),
             ),
@@ -556,6 +603,13 @@ class ApprovalsScreen extends ConsumerWidget {
           label: 'Absensi perlu tinjauan',
           bg: colors.warningBg,
           fg: colors.warningFg,
+        ),
+      if (item.hasAttachment)
+        _VerifChip(
+          icon: Icons.attach_file_rounded,
+          label: 'Ada Bukti',
+          bg: colors.accent,
+          fg: colors.accentForeground,
         ),
       if (item.managerApproverName != null)
         _VerifChip(
@@ -763,6 +817,20 @@ class _OvertimeVerificationBody extends StatelessWidget {
             ],
           ],
         ),
+        if (item.hasAttachment) ...[
+          const SizedBox(height: 14),
+          _VerifSection(
+            title: 'Bukti Lembur',
+            children: [
+              _AttachmentPreviewBox(
+                attachmentId: item.attachmentId,
+                fileName: item.attachmentName,
+                mimeType: item.attachmentMime,
+                emptyText: 'Tidak ada bukti lembur terlampir.',
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -1397,10 +1465,14 @@ class _DecisionSheetResult {
   const _DecisionSheetResult({
     this.note,
     this.payoutMethod,
+    this.approvedMinutes,
+    this.approvedAmount,
   });
 
   final String? note;
   final String? payoutMethod;
+  final int? approvedMinutes;
+  final int? approvedAmount;
 }
 
 class _DecisionBottomSheet extends StatefulWidget {
@@ -1409,12 +1481,20 @@ class _DecisionBottomSheet extends StatefulWidget {
     required this.subtitle,
     required this.isApprove,
     required this.showPayoutOption,
+    this.initialApprovedMinutes,
+    this.maxApprovedMinutes,
+    this.initialApprovedAmount,
+    this.maxApprovedAmount,
   });
 
   final String title;
   final String subtitle;
   final bool isApprove;
   final bool showPayoutOption;
+  final int? initialApprovedMinutes;
+  final int? maxApprovedMinutes;
+  final int? initialApprovedAmount;
+  final int? maxApprovedAmount;
 
   @override
   State<_DecisionBottomSheet> createState() => _DecisionBottomSheetState();
@@ -1422,11 +1502,34 @@ class _DecisionBottomSheet extends StatefulWidget {
 
 class _DecisionBottomSheetState extends State<_DecisionBottomSheet> {
   final _noteController = TextEditingController();
+  late final TextEditingController _minutesController;
+  late final TextEditingController _amountController;
   String _payoutMethod = 'separate';
+  String? _validationError;
+
+  @override
+  void initState() {
+    super.initState();
+    _minutesController = TextEditingController(
+      text: widget.initialApprovedMinutes?.toString() ?? '',
+    );
+    _amountController = TextEditingController(
+      text: widget.initialApprovedAmount != null
+          ? RupiahInputFormatter()
+              .formatEditUpdate(
+                TextEditingValue.empty,
+                TextEditingValue(text: widget.initialApprovedAmount.toString()),
+              )
+              .text
+          : '',
+    );
+  }
 
   @override
   void dispose() {
     _noteController.dispose();
+    _minutesController.dispose();
+    _amountController.dispose();
     super.dispose();
   }
 
@@ -1436,7 +1539,7 @@ class _DecisionBottomSheetState extends State<_DecisionBottomSheet> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + bottomInset),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1457,6 +1560,49 @@ class _DecisionBottomSheetState extends State<_DecisionBottomSheet> {
                 color: context.colors.mutedForeground,
               ),
             ),
+            if (widget.initialApprovedMinutes != null && widget.isApprove) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Durasi Disetujui (Menit)',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _minutesController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  suffixText: 'menit',
+                  hintText: 'Maks. ${widget.maxApprovedMinutes ?? 720}',
+                ),
+              ),
+            ],
+            if (widget.initialApprovedAmount != null && widget.isApprove) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Nominal Disetujui (Rupiah)',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _amountController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  RupiahInputFormatter(),
+                ],
+                decoration: InputDecoration(
+                  prefixText: 'Rp ',
+                  hintText: widget.maxApprovedAmount != null
+                      ? 'Maks. ${AppFormatters.rupiah(widget.maxApprovedAmount!)}'
+                      : 'Min. 1.000',
+                ),
+              ),
+            ],
             if (widget.showPayoutOption && widget.isApprove) ...[
               const SizedBox(height: 16),
               Text(
@@ -1501,6 +1647,16 @@ class _DecisionBottomSheetState extends State<_DecisionBottomSheet> {
                     : 'Contoh: Mohon lengkapi bukti atau ubah tanggal.',
               ),
             ),
+            if (_validationError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _validationError!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             FilledButton(
               style: widget.isApprove
@@ -1510,6 +1666,36 @@ class _DecisionBottomSheetState extends State<_DecisionBottomSheet> {
                       foregroundColor: theme.colorScheme.onError,
                     ),
               onPressed: () {
+                int? approvedMinutes;
+                if (widget.initialApprovedMinutes != null && widget.isApprove) {
+                  final parsed = int.tryParse(_minutesController.text.trim());
+                  final maxMin = widget.maxApprovedMinutes ?? 720;
+                  if (parsed == null || parsed < 1 || parsed > maxMin) {
+                    setState(() {
+                      _validationError =
+                          'Durasi disetujui harus antara 1 hingga $maxMin menit.';
+                    });
+                    return;
+                  }
+                  approvedMinutes = parsed;
+                }
+
+                int? approvedAmount;
+                if (widget.initialApprovedAmount != null && widget.isApprove) {
+                  final parsed =
+                      AppFormatters.parseRupiahDigits(_amountController.text);
+                  final maxAmt = widget.maxApprovedAmount;
+                  if (parsed < 1000 || (maxAmt != null && parsed > maxAmt)) {
+                    setState(() {
+                      _validationError = maxAmt != null
+                          ? 'Nominal disetujui harus Rp1.000 – ${AppFormatters.rupiah(maxAmt)}.'
+                          : 'Nominal disetujui minimal Rp1.000.';
+                    });
+                    return;
+                  }
+                  approvedAmount = parsed;
+                }
+
                 final note = _noteController.text.trim();
                 Navigator.of(context).pop(
                   _DecisionSheetResult(
@@ -1517,6 +1703,8 @@ class _DecisionBottomSheetState extends State<_DecisionBottomSheet> {
                     payoutMethod: (widget.showPayoutOption && widget.isApprove)
                         ? _payoutMethod
                         : null,
+                    approvedMinutes: approvedMinutes,
+                    approvedAmount: approvedAmount,
                   ),
                 );
               },

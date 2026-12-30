@@ -9,6 +9,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/approval_timeline.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/secure_attachment_preview.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../../../../core/widgets/status_filter_bar.dart';
 import '../../data/models/overtime_models.dart';
@@ -307,6 +308,85 @@ class _OvertimesScreenState extends ConsumerState<OvertimesScreen> {
                                           color: colors.mutedForeground,
                                         ),
                                       ),
+                                      if (item.isPartiallyApproved) ...[
+                                        const SizedBox(height: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: colors.infoBg,
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            'Durasi disetujui: ${AppFormatters.durationMinutes(item.approvedMinutes!)} (dari ${AppFormatters.durationMinutes(item.durationMinutes)})',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                              color: colors.infoFg,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      if (item.hasAttachment) ...[
+                                        const SizedBox(height: 8),
+                                        InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          onTap: () =>
+                                              showSecureAttachmentSheet(
+                                            context,
+                                            ref,
+                                            title: 'Bukti Lembur',
+                                            subtitle:
+                                                '${AppFormatters.dateShortWithDay(item.workDate)} • ${item.startTime}–${item.endTime}',
+                                            attachmentId: item.attachmentId,
+                                            mimeType: item.attachmentMime,
+                                            fileName: item.attachmentName,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: colors.accent,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  item.isImageAttachment
+                                                      ? Icons
+                                                          .attach_file_rounded
+                                                      : Icons
+                                                          .picture_as_pdf_outlined,
+                                                  size: 14,
+                                                  color:
+                                                      colors.accentForeground,
+                                                ),
+                                                const SizedBox(width: 5),
+                                                Text(
+                                                  item.isImageAttachment
+                                                      ? 'Lihat bukti'
+                                                      : 'Bukti PDF',
+                                                  style: theme
+                                                      .textTheme.labelSmall
+                                                      ?.copyWith(
+                                                    color:
+                                                        colors.accentForeground,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                       if (item.decisionNote != null) ...[
                                         const SizedBox(height: 8),
                                         Container(

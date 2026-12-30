@@ -577,14 +577,37 @@ class _ClaimCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            Text(
-              AppFormatters.rupiah(claim.amount),
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+            Row(
+              children: [
+                Text(
+                  AppFormatters.rupiah(claim.effectiveAmount),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (claim.isPartiallyApproved) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    AppFormatters.rupiah(claim.amount),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.mutedForeground,
+                      decoration: TextDecoration.lineThrough,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
             ),
+            if (claim.isPartiallyApproved)
+              Text(
+                'Disetujui sebagian oleh Finance',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.infoFg,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             const SizedBox(height: 4),
             Text(
               '${claim.categoryName} • ${AppFormatters.dateShortWithDay(claim.transactionDate)} • ${claim.payoutMethodLabel}',

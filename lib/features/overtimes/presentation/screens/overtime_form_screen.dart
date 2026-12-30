@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/attachment_picker.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/attachment_picker_card.dart';
 import '../../../../core/widgets/sticky_form_bar.dart';
 import '../../data/overtime_repository.dart';
 import '../providers/overtime_controller.dart';
@@ -23,6 +25,7 @@ class _OvertimeFormScreenState extends ConsumerState<OvertimeFormScreen> {
   DateTime _workDate = DateTime.now();
   TimeOfDay _startTime = const TimeOfDay(hour: 17, minute: 0);
   TimeOfDay _endTime = const TimeOfDay(hour: 19, minute: 0);
+  PickedAttachment? _attachment;
   String? _submitError;
   bool _isSubmitting = false;
 
@@ -67,6 +70,25 @@ class _OvertimeFormScreenState extends ConsumerState<OvertimeFormScreen> {
     });
   }
 
+  Future<void> _pickAttachment({required bool fromCamera}) async {
+    setState(() => _submitError = null);
+    try {
+      final picker = ref.read(attachmentPickerServiceProvider);
+      final file = fromCamera
+          ? await picker.pickFromCamera()
+          : await picker.pickDocument();
+      if (!mounted || file == null) return;
+      if (file.sizeBytes > 4 * 1024 * 1024) {
+        setState(() => _submitError = 'Ukuran lampiran melebihi batas 4 MB.');
+        return;
+      }
+      setState(() => _attachment = file);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _submitError = 'Gagal mengambil file bukti lembur.');
+    }
+  }
+
   Future<void> _submit() async {
     if (_isSubmitting) return;
     FocusScope.of(context).unfocus();
@@ -87,6 +109,8 @@ class _OvertimeFormScreenState extends ConsumerState<OvertimeFormScreen> {
             startTime: _formatTime(_startTime),
             endTime: _formatTime(_endTime),
             reason: _reasonController.text,
+            attachmentPath: _attachment?.path,
+            attachmentName: _attachment?.name,
           );
       ref.invalidate(overtimesListProvider);
       if (!mounted) return;
@@ -205,6 +229,17 @@ class _OvertimeFormScreenState extends ConsumerState<OvertimeFormScreen> {
                   ],
                 ),
               ),
+            ),
+            const SizedBox(height: 14),
+            AttachmentPickerCard(
+              title: 'Bukti Lembur (Opsional)',
+              requiredFile: false,
+              maxSizeMb: 4,
+              attachment: _attachment,
+              enabled: !_isSubmitting,
+              onPickCamera: () => _pickAttachment(fromCamera: true),
+              onPickDocument: () => _pickAttachment(fromCamera: false),
+              onClear: () => setState(() => _attachment = null),
             ),
             if (_submitError != null) ...[
               const SizedBox(height: 14),

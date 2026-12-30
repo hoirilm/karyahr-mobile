@@ -89,6 +89,7 @@ class ReimbursementClaimItem {
     required this.transactionDate,
     required this.merchant,
     required this.amount,
+    this.approvedAmount,
     required this.description,
     this.payoutMethod,
     required this.status,
@@ -108,7 +109,13 @@ class ReimbursementClaimItem {
   final String transactionDate;
   final String merchant;
   final int amount;
+  final int? approvedAmount;
   final String description;
+
+  int get effectiveAmount => approvedAmount ?? amount;
+
+  bool get isPartiallyApproved =>
+      approvedAmount != null && approvedAmount != amount;
   final String? payoutMethod;
   final String status;
 
@@ -145,6 +152,7 @@ class ReimbursementClaimItem {
       transactionDate: (json['transaction_date'] ?? '').toString(),
       merchant: (json['merchant'] ?? '').toString(),
       amount: _toInt(json['amount']) ?? 0,
+      approvedAmount: _toInt(json['approved_amount']),
       description: (json['description'] ?? '').toString(),
       payoutMethod: _toNullableString(json['payout_method']),
       status: (json['status'] ?? '').toString(),

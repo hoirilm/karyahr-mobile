@@ -15,6 +15,7 @@ import '../../features/loans/presentation/screens/loans_screen.dart';
 import '../../features/notifications/presentation/screens/notifications_screen.dart';
 import '../../features/overtimes/presentation/screens/overtime_form_screen.dart';
 import '../../features/overtimes/presentation/screens/overtimes_screen.dart';
+import '../../features/payslips/presentation/screens/bupot_screen.dart';
 import '../../features/payslips/presentation/screens/payslip_detail_screen.dart';
 import '../../features/payslips/presentation/screens/payslips_screen.dart';
 import '../../features/reimbursements/presentation/screens/reimbursement_form_screen.dart';
@@ -35,6 +36,7 @@ abstract final class AppRoutes {
   static const String reimbursementNew = '/reimbursements/new';
   static const String approvals = '/approvals';
   static const String payslips = '/payslips';
+  static const String bupot = '/bupot';
   static const String loans = '/loans';
   static const String loanNew = '/loans/new';
   static const String notifications = '/notifications';
@@ -137,6 +139,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => PayslipDetailScreen(
           publicId: state.pathParameters['publicId'] ?? '',
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.bupot,
+        builder: (context, state) => const BupotScreen(),
       ),
       GoRoute(
         path: AppRoutes.loans,

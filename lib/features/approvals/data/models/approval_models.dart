@@ -172,7 +172,11 @@ class OvertimeApprovalItem {
     required this.startTime,
     required this.endTime,
     required this.durationMinutes,
+    this.approvedMinutes,
     required this.reason,
+    this.attachmentId,
+    this.attachmentMime,
+    this.attachmentName,
     this.managerApproverName,
     this.expectedManagerName,
     required this.status,
@@ -189,12 +193,21 @@ class OvertimeApprovalItem {
   final String startTime;
   final String endTime;
   final int durationMinutes;
+  final int? approvedMinutes;
   final String reason;
+  final String? attachmentId;
+  final String? attachmentMime;
+  final String? attachmentName;
   final String? managerApproverName;
   final String? expectedManagerName;
   final String status;
   final OvertimeScheduleSnapshot? schedule;
   final OvertimeAttendanceSnapshot? attendanceRecord;
+
+  bool get hasAttachment => attachmentId != null && attachmentId!.isNotEmpty;
+
+  bool get isImageAttachment =>
+      attachmentMime != null && attachmentMime!.startsWith('image/');
 
   factory OvertimeApprovalItem.fromJson(Map<String, dynamic> json) {
     final rawSchedule = json['schedule'];
@@ -210,7 +223,11 @@ class OvertimeApprovalItem {
       startTime: (json['start_time'] ?? '').toString(),
       endTime: (json['end_time'] ?? '').toString(),
       durationMinutes: _toInt(json['duration_minutes']) ?? 0,
+      approvedMinutes: _toInt(json['approved_minutes']),
       reason: (json['reason'] ?? '').toString(),
+      attachmentId: _toNullableString(json['attachment_id']),
+      attachmentMime: _toNullableString(json['attachment_mime']),
+      attachmentName: _toNullableString(json['attachment_name']),
       managerApproverName: _toNullableString(json['manager_approver_name']),
       expectedManagerName: _toNullableString(json['expected_manager_name']),
       status: (json['status'] ?? '').toString(),

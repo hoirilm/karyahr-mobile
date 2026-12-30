@@ -41,6 +41,7 @@ class ApprovalRepository {
     required int id,
     required String decision,
     String? decisionNote,
+    int? approvedMinutes,
   }) async {
     final response = await _apiClient.post(
       '/approvals/overtimes/$id',
@@ -48,6 +49,7 @@ class ApprovalRepository {
         'decision': decision,
         if (decisionNote != null && decisionNote.trim().isNotEmpty)
           'decision_note': decisionNote.trim(),
+        'approved_minutes': ?approvedMinutes,
       },
     );
     return (response.data?['message'] as String?)?.trim() ??
@@ -59,6 +61,7 @@ class ApprovalRepository {
     required String decision,
     String? decisionNote,
     String? payoutMethod,
+    int? approvedAmount,
   }) async {
     final response = await _apiClient.post(
       '/approvals/reimbursements/$publicId',
@@ -67,6 +70,7 @@ class ApprovalRepository {
         if (decisionNote != null && decisionNote.trim().isNotEmpty)
           'decision_note': decisionNote.trim(),
         'payout_method': ?payoutMethod,
+        'approved_amount': ?approvedAmount,
       },
     );
     return (response.data?['message'] as String?)?.trim() ??
