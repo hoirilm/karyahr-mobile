@@ -18,6 +18,8 @@ import '../../features/payslips/presentation/screens/payslip_detail_screen.dart'
 import '../../features/payslips/presentation/screens/payslips_screen.dart';
 import '../../features/reimbursements/presentation/screens/reimbursement_form_screen.dart';
 import '../../features/reimbursements/presentation/screens/reimbursements_screen.dart';
+import '../../features/settings/presentation/screens/change_password_screen.dart';
+import '../../features/settings/presentation/screens/settings_screen.dart';
 
 abstract final class AppRoutes {
   static const String splash = '/splash';
@@ -34,6 +36,8 @@ abstract final class AppRoutes {
   static const String payslips = '/payslips';
   static const String loans = '/loans';
   static const String loanNew = '/loans/new';
+  static const String settings = '/settings';
+  static const String settingsPassword = '/settings/password';
 }
 
 /// Bridge antara Riverpod [authControllerProvider] dan [GoRouter.refreshListenable]
@@ -139,6 +143,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.loanNew,
         builder: (context, state) => const LoanFormScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.settings,
+        builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.settingsPassword,
+        builder: (context, state) => const ChangePasswordScreen(),
       ),
     ],
   );

@@ -10,11 +10,13 @@ class FloatingNavItem {
     required this.label,
     required this.icon,
     required this.selectedIcon,
+    this.badgeCount = 0,
   });
 
   final String label;
   final IconData icon;
   final IconData selectedIcon;
+  final int badgeCount;
 }
 
 /// Bottom navigation bar berbentuk pil melayang bergaya Instagram dengan
@@ -120,10 +122,56 @@ class FloatingPillNavBar extends StatelessWidget {
                                   duration: const Duration(milliseconds: 220),
                                   curve: Curves.easeOutBack,
                                   scale: isSelected ? 1.08 : 1.0,
-                                  child: Icon(
-                                    isSelected ? item.selectedIcon : item.icon,
-                                    size: 22,
-                                    color: isSelected ? activeFg : inactiveFg,
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Icon(
+                                        isSelected
+                                            ? item.selectedIcon
+                                            : item.icon,
+                                        size: 22,
+                                        color: isSelected
+                                            ? activeFg
+                                            : inactiveFg,
+                                      ),
+                                      if (item.badgeCount > 0)
+                                        Positioned(
+                                          right: -8,
+                                          top: -5,
+                                          child: Container(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 16,
+                                              minHeight: 16,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: colors.warningFg,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              border: Border.all(
+                                                color: isDark
+                                                    ? AppPalette.darkPopover
+                                                    : Colors.white,
+                                                width: 1.5,
+                                              ),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: Text(
+                                              item.badgeCount > 99
+                                                  ? '99+'
+                                                  : '${item.badgeCount}',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.w800,
+                                                height: 1.0,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
                                 const SizedBox(height: 2),

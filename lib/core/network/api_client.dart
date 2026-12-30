@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -149,6 +151,27 @@ class ApiClient {
           sendTimeout: sendTimeout ?? const Duration(seconds: 45),
         ),
       );
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  /// Ambil bytes lampiran privat (in-memory only, tidak pernah di-cache ke disk).
+  Future<Uint8List> getBytes(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    try {
+      final response = await _dio.get<List<int>>(
+        path,
+        queryParameters: queryParameters,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final data = response.data;
+      if (data == null || data.isEmpty) {
+        throw const ApiException(message: 'File lampiran kosong.');
+      }
+      return Uint8List.fromList(data);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }

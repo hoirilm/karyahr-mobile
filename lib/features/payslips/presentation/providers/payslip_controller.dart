@@ -16,6 +16,10 @@ class PayslipVisibilityNotifier extends Notifier<bool> {
   void toggle() {
     state = !state;
   }
+
+  void setVisible(bool visible) {
+    state = visible;
+  }
 }
 
 final payslipVisibilityProvider =

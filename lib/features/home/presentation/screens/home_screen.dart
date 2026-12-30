@@ -32,29 +32,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _selectedIndex = 0;
 
-  static const _navItems = [
-    FloatingNavItem(
-      label: 'Beranda',
-      icon: Icons.home_outlined,
-      selectedIcon: Icons.home_rounded,
-    ),
-    FloatingNavItem(
-      label: 'Riwayat',
-      icon: Icons.history_outlined,
-      selectedIcon: Icons.history_rounded,
-    ),
-    FloatingNavItem(
-      label: 'Layanan',
-      icon: Icons.grid_view_outlined,
-      selectedIcon: Icons.grid_view_rounded,
-    ),
-    FloatingNavItem(
-      label: 'Profil',
-      icon: Icons.person_outline_rounded,
-      selectedIcon: Icons.person_rounded,
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authControllerProvider).user;
@@ -67,6 +44,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         body: Center(child: CircularProgressIndicator()),
       );
     }
+
+    final pendingApprovals = user.permissions.approveTeam
+        ? (ref.watch(approvalsQueueProvider).value?.totalCount ?? 0)
+        : 0;
+
+    final navItems = [
+      const FloatingNavItem(
+        label: 'Beranda',
+        icon: Icons.home_outlined,
+        selectedIcon: Icons.home_rounded,
+      ),
+      const FloatingNavItem(
+        label: 'Riwayat',
+        icon: Icons.history_outlined,
+        selectedIcon: Icons.history_rounded,
+      ),
+      FloatingNavItem(
+        label: 'Layanan',
+        icon: Icons.grid_view_outlined,
+        selectedIcon: Icons.grid_view_rounded,
+        badgeCount: pendingApprovals,
+      ),
+      const FloatingNavItem(
+        label: 'Profil',
+        icon: Icons.person_outline_rounded,
+        selectedIcon: Icons.person_rounded,
+      ),
+    ];
 
     final titles = [
       AppConfig.appName,
@@ -82,20 +87,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: IconButton.filledTonal(
-              style: IconButton.styleFrom(
-                backgroundColor: colors.muted,
-                foregroundColor: theme.colorScheme.onSurface,
-                minimumSize: const Size(40, 40),
-              ),
-              onPressed: () =>
-                  ref.read(themeModeProvider.notifier).toggle(theme.brightness),
-              tooltip: isDark ? 'Gunakan mode terang' : 'Gunakan mode gelap',
-              icon: Icon(
-                isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-                size: 20,
-              ),
-            ),
+            child: _selectedIndex == 3
+                ? IconButton.filledTonal(
+                    style: IconButton.styleFrom(
+                      backgroundColor: colors.muted,
+                      foregroundColor: theme.colorScheme.onSurface,
+                      minimumSize: const Size(40, 40),
+                    ),
+                    onPressed: () => context.push(AppRoutes.settings),
+                    tooltip: 'Pengaturan',
+                    icon: const Icon(Icons.settings_outlined, size: 20),
+                  )
+                : IconButton.filledTonal(
+                    style: IconButton.styleFrom(
+                      backgroundColor: colors.muted,
+                      foregroundColor: theme.colorScheme.onSurface,
+                      minimumSize: const Size(40, 40),
+                    ),
+                    onPressed: () => ref
+                        .read(themeModeProvider.notifier)
+                        .toggle(theme.brightness),
+                    tooltip:
+                        isDark ? 'Gunakan mode terang' : 'Gunakan mode gelap',
+                    icon: Icon(
+                      isDark
+                          ? Icons.light_mode_outlined
+                          : Icons.dark_mode_outlined,
+                      size: 20,
+                    ),
+                  ),
           ),
         ],
       ),
@@ -117,7 +137,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       bottomNavigationBar: FloatingPillNavBar(
         selectedIndex: _selectedIndex,
         onSelected: (index) => setState(() => _selectedIndex = index),
-        items: _navItems,
+        items: navItems,
       ),
     );
   }
@@ -1227,77 +1247,17 @@ class _ServiceListRow extends StatelessWidget {
   }
 }
 
-class _ProfileTab extends ConsumerStatefulWidget {
+class _ProfileTab extends ConsumerWidget {
   const _ProfileTab({required this.user});
 
   final AuthUser user;
 
   @override
-  ConsumerState<_ProfileTab> createState() => _ProfileTabState();
-}
-
-class _ProfileTabState extends ConsumerState<_ProfileTab> {
-  bool _isLoggingOut = false;
-
-  Future<void> _confirmLogout({required bool allDevices}) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          allDevices ? 'Keluar dari Semua Perangkat?' : 'Keluar dari KaryaHR?',
-        ),
-        content: Text(
-          allDevices
-              ? 'Semua sesi aktif Anda di perangkat lain akan langsung dicabut dan perlu login ulang.'
-              : 'Sesi Anda pada perangkat ini akan diakhiri.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(96, 44),
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(allDevices ? 'Cabut Semua' : 'Keluar'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    setState(() => _isLoggingOut = true);
-    try {
-      if (allDevices) {
-        await ref.read(authControllerProvider.notifier).logoutAll();
-      } else {
-        await ref.read(authControllerProvider.notifier).logout();
-      }
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isLoggingOut = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final user = widget.user;
+  Widget build(BuildContext context, WidgetRef ref) {
     final emp = user.employee;
     final branch = emp?.branch;
     final theme = Theme.of(context);
     final colors = context.colors;
-    final themeMode = ref.watch(themeModeProvider);
 
     return RefreshIndicator(
       onRefresh: () => ref.read(authControllerProvider.notifier).refreshMe(),
@@ -1349,22 +1309,33 @@ class _ProfileTabState extends ConsumerState<_ProfileTab> {
                 ),
               ),
               const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.accent,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  user.primaryRoleName,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.accentForeground,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 6,
+                children: (user.roles.isEmpty
+                        ? [user.primaryRoleName]
+                        : user.roles.map((r) => r.name).toList())
+                    .map(
+                      (roleName) => Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          roleName,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.accentForeground,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
               ),
             ],
           ),
@@ -1526,91 +1497,36 @@ class _ProfileTabState extends ConsumerState<_ProfileTab> {
             ),
           ),
           const SizedBox(height: 18),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text(
-              'Tampilan',
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colors.mutedForeground,
-              ),
-            ),
-          ),
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<ThemeMode>(
-                  segments: const [
-                    ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text('Sistem'),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.light,
-                      label: Text('Terang'),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.dark,
-                      label: Text('Gelap'),
-                    ),
-                  ],
-                  selected: {themeMode},
-                  onSelectionChanged: (selection) => ref
-                      .read(themeModeProvider.notifier)
-                      .setMode(selection.first),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 6,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              leading: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: colors.muted,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  Icons.settings_outlined,
+                  color: theme.colorScheme.primary,
+                  size: 20,
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text(
-              'Keamanan Sesi',
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colors.mutedForeground,
+              title: const Text(
+                'Pengaturan',
+                style: TextStyle(fontWeight: FontWeight.w700),
               ),
-            ),
-          ),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Token Sanctum disimpan terenkripsi pada perangkat ini (Keystore/Keychain).',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  OutlinedButton.icon(
-                    onPressed: _isLoggingOut
-                        ? null
-                        : () => _confirmLogout(allDevices: false),
-                    icon: const Icon(Icons.logout_rounded),
-                    label: const Text('Keluar dari Perangkat Ini'),
-                  ),
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: theme.colorScheme.error,
-                      side: BorderSide(
-                        color: theme.colorScheme.error.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    onPressed: _isLoggingOut
-                        ? null
-                        : () => _confirmLogout(allDevices: true),
-                    icon: const Icon(Icons.phonelink_erase_rounded),
-                    label: const Text('Keluar dari Semua Perangkat'),
-                  ),
-                ],
+              subtitle: const Text(
+                'Tema, ganti kata sandi, privasi & keluar',
               ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.push(AppRoutes.settings),
             ),
           ),
         ],

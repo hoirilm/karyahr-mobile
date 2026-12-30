@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
@@ -69,6 +71,14 @@ class ApprovalRepository {
     );
     return (response.data?['message'] as String?)?.trim() ??
         'Keputusan reimbursement berhasil disimpan.';
+  }
+
+  /// Unduh lampiran privat (struk/surat izin) ke memori untuk pratinjau verifikasi.
+  Future<Uint8List> fetchAttachmentBytes(String publicId) {
+    return _apiClient.getBytes(
+      '/attachments/$publicId',
+      queryParameters: const {'inline': 1},
+    );
   }
 }
 

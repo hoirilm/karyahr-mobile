@@ -77,6 +77,25 @@ class AuthRepository {
     if (rawCount is num) return rawCount.toInt();
     return null;
   }
+
+  Future<String> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+    bool revokeOtherSessions = true,
+  }) async {
+    final response = await _apiClient.post(
+      '/auth/password',
+      data: {
+        'current_password': currentPassword,
+        'password': newPassword,
+        'password_confirmation': confirmPassword,
+        'revoke_other_sessions': revokeOtherSessions,
+      },
+    );
+    return (response.data?['message'] as String?)?.trim() ??
+        'Kata sandi berhasil diperbarui.';
+  }
 }
 
 final authRepositoryProvider = Provider<AuthRepository>(

@@ -129,6 +129,77 @@ class _StubApprovalRepo extends ApprovalRepository {
   }
 }
 
+class _FinanceAuthRepo extends AuthRepository {
+  _FinanceAuthRepo({
+    required super.tokenStorage,
+    required SessionInvalidationBus bus,
+  }) : super(
+          apiClient: ApiClient(
+            tokenStorage: tokenStorage,
+            invalidationBus: bus,
+          ),
+        );
+
+  @override
+  Future<AuthUser> me() async => const AuthUser(
+        id: 3,
+        name: 'Sari Finance',
+        email: 'finance@nusantaradigital.test',
+        roles: [
+          UserRole(slug: 'finance', name: 'Finance'),
+          UserRole(slug: 'employee', name: 'Employee'),
+        ],
+        permissions: UserPermissions(
+          approveTeam: true,
+          manageReimbursements: true,
+        ),
+      );
+}
+
+class _FinanceApprovalRepo extends ApprovalRepository {
+  _FinanceApprovalRepo({
+    required TokenStorage tokenStorage,
+    required SessionInvalidationBus bus,
+  }) : super(
+          apiClient: ApiClient(
+            tokenStorage: tokenStorage,
+            invalidationBus: bus,
+          ),
+        );
+
+  @override
+  Future<ApprovalsQueue> fetchQueue() async => const ApprovalsQueue(
+        leaves: [],
+        overtimes: [],
+        reimbursements: [
+          ReimbursementApprovalItem(
+            publicId: 'clm_99',
+            employeeName: 'Dimas Pratama',
+            branchCode: 'BDG',
+            category: 'Transportasi',
+            merchant: 'Bluebird',
+            transactionDate: '2026-12-28',
+            amount: 120000,
+            description: 'Kunjungan klien',
+            status: 'pending_finance',
+            requiresReceipt: true,
+            receiptId: 'att_receipt_01',
+            receiptMime: 'image/jpeg',
+            receiptName: 'struk.jpg',
+            managerApproverName: 'Rina Wijaya',
+            plafon: ReimbursementPlafonSnapshot(
+              monthlyUsed: 620000,
+              monthlyLimit: 500000,
+              annualUsed: 1200000,
+              annualLimit: 3000000,
+              exceedsMonthlyLimit: true,
+              exceedsAnnualLimit: false,
+            ),
+          ),
+        ],
+      );
+}
+
 class _StubPayslipRepo extends PayslipRepository {
   _StubPayslipRepo({
     required TokenStorage tokenStorage,
@@ -371,5 +442,87 @@ void main() {
     expect(approvalRepo.decidedLeaveId, 12);
     expect(approvalRepo.lastDecision, 'approve');
     expect(find.text('Cuti (0)'), findsOneWidget);
+  });
+
+  testWidgets('Finance role sees single Reimburse approval view and multi-role badges',
+      (tester) async {
+    final storage = _MemStorage();
+    final bus = SessionInvalidationBus();
+    final authRepo = _FinanceAuthRepo(tokenStorage: storage, bus: bus);
+    final approvalRepo = _FinanceApprovalRepo(tokenStorage: storage, bus: bus);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(storage),
+          sessionInvalidationBusProvider.overrideWithValue(bus),
+          authRepositoryProvider.overrideWithValue(authRepo),
+          approvalRepositoryProvider.overrideWithValue(approvalRepo),
+          deviceNameProvider.overrideWithValue(() async => 'Test Device'),
+        ],
+        child: const KaryaHrApp(),
+      ),
+    );
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Badge count 1 tampil di navigasi Layanan & banner Persetujuan Tim.
+    expect(find.text('1'), findsWidgets);
+
+    await tester.tap(find.text('Profil'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Finance'), findsOneWidget);
+    expect(find.text('Employee'), findsOneWidget);
+
+    await tester.tap(find.text('Layanan'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Persetujuan Tim').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('Persetujuan Reimbursement'), findsOneWidget);
+    expect(find.textContaining('Bluebird'), findsOneWidget);
+    expect(find.text('Melebihi plafon'), findsOneWidget);
+    expect(find.text('Lihat Struk'), findsOneWidget);
+    expect(find.text('Cuti (0)'), findsNothing);
+    expect(find.text('Lembur (0)'), findsNothing);
+  });
+
+  test('OvertimeApprovalItem parses schedule and actual attendance verification',
+      () {
+    final ot = OvertimeApprovalItem.fromJson({
+      'id': 88,
+      'employee_name': 'Dimas Pratama',
+      'employee_nip': 'ND-004',
+      'branch_code': 'BDG',
+      'timezone': 'Asia/Jakarta',
+      'work_date': '2026-12-28',
+      'start_time': '17:00',
+      'end_time': '19:30',
+      'duration_minutes': 150,
+      'reason': 'Rilis akhir tahun',
+      'manager_approver_name': 'Rina Wijaya',
+      'status': 'pending_hr',
+      'schedule': {
+        'name': 'Reguler',
+        'start_time': '08:00',
+        'end_time': '17:00',
+      },
+      'attendance_record': {
+        'status': 'present',
+        'work_mode': 'wfo',
+        'clock_in_at': '2026-12-28T08:01:00+07:00',
+        'clock_out_at': '2026-12-28T19:40:00+07:00',
+        'work_minutes': 639,
+        'needs_review': false,
+      },
+    });
+    expect(ot.employeeNip, 'ND-004');
+    expect(ot.schedule?.name, 'Reguler');
+    expect(ot.attendanceRecord?.hasClockIn, isTrue);
+    expect(ot.attendanceRecord?.hasClockOut, isTrue);
+    expect(ot.attendanceRecord?.workMinutes, 639);
   });
 }

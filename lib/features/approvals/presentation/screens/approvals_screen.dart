@@ -5,11 +5,16 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../data/approval_repository.dart';
 import '../../data/models/approval_models.dart';
 import '../providers/approval_controller.dart';
 
-/// Layar Persetujuan Tim (MSS) untuk Cuti, Lembur, dan Reimbursement.
+enum _ApprovalTabKind { leaves, overtimes, reimbursements }
+
+/// Layar Persetujuan Tim (MSS) dengan verifikasi data aktual (absensi untuk
+/// lembur, plafon & pratinjau struk in-app untuk reimbursement, lampiran cuti)
+/// dan tab yang menyesuaikan permission peran aktif.
 class ApprovalsScreen extends ConsumerWidget {
   const ApprovalsScreen({super.key});
 
@@ -22,116 +27,26 @@ class ApprovalsScreen extends ConsumerWidget {
     required bool showPayoutOption,
     required Future<String> Function(String? note, String? payoutMethod) onSubmit,
   }) async {
-    final noteController = TextEditingController();
-    String payoutMethod = 'separate';
-    final isApprove = decision == 'approve';
-
-    final confirmed = await showModalBottomSheet<bool>(
+    final result = await showModalBottomSheet<_DecisionSheetResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: context.colors.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) {
-          final theme = Theme.of(context);
-          final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-
-          return SafeArea(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + bottomInset),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    isApprove ? 'Setujui $title' : 'Tolak $title',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: context.colors.mutedForeground,
-                    ),
-                  ),
-                  if (showPayoutOption && isApprove) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Metode Pencairan',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(
-                          value: 'separate',
-                          label: Text('Transfer Terpisah'),
-                        ),
-                        ButtonSegment(
-                          value: 'payroll',
-                          label: Text('Gabung Gaji'),
-                        ),
-                      ],
-                      selected: {payoutMethod},
-                      onSelectionChanged: (selection) => setModalState(
-                        () => payoutMethod = selection.first,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  Text(
-                    'Catatan Keputusan (Opsional)',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: noteController,
-                    maxLines: 2,
-                    maxLength: 500,
-                    decoration: InputDecoration(
-                      hintText: isApprove
-                          ? 'Contoh: Disetujui, silakan koordinasi delegasi.'
-                          : 'Contoh: Mohon lengkapi bukti atau ubah tanggal.',
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton(
-                    style: isApprove
-                        ? null
-                        : FilledButton.styleFrom(
-                            backgroundColor: theme.colorScheme.error,
-                            foregroundColor: theme.colorScheme.onError,
-                          ),
-                    onPressed: () => Navigator.of(context).pop(true),
-                    child: Text(isApprove ? 'Ya, Setujui' : 'Ya, Tolak'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+      builder: (context) => _DecisionBottomSheet(
+        title: title,
+        subtitle: subtitle,
+        isApprove: decision == 'approve',
+        showPayoutOption: showPayoutOption,
       ),
     );
 
-    final noteText = noteController.text.trim();
-    noteController.dispose();
-
-    if (confirmed != true || !context.mounted) return;
+    if (result == null || !context.mounted) return;
 
     try {
-      final msg = await onSubmit(
-        noteText.isEmpty ? null : noteText,
-        (showPayoutOption && isApprove) ? payoutMethod : null,
-      );
+      final msg = await onSubmit(result.note, result.payoutMethod);
       ref.invalidate(approvalsQueueProvider);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
@@ -142,205 +57,1448 @@ class ApprovalsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _openVerificationSheet(
+    BuildContext context,
+    WidgetRef ref, {
+    required String sheetTitle,
+    required Widget content,
+    required String decisionTitle,
+    required String decisionSubtitle,
+    required bool showPayoutOption,
+    required Future<String> Function(String? note, String? payoutMethod)
+        onApprove,
+    required Future<String> Function(String? note, String? payoutMethod)
+        onReject,
+  }) async {
+    final chosenDecision = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: context.colors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.72,
+        minChildSize: 0.45,
+        maxChildSize: 0.94,
+        builder: (context, scrollController) => SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        sheetTitle,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                  children: [content],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                decoration: BoxDecoration(
+                  color: context.colors.card,
+                  border: Border(
+                    top: BorderSide(
+                      color: context.colors.border.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Theme.of(context).colorScheme.error,
+                          side: BorderSide(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .error
+                                .withValues(alpha: 0.45),
+                          ),
+                        ),
+                        onPressed: () => Navigator.of(context).pop('reject'),
+                        child: const Text('Tolak'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(context).pop('approve'),
+                        child: const Text('Setujui'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (chosenDecision == null || !context.mounted) return;
+    await _openDecisionSheet(
+      context,
+      ref,
+      title: decisionTitle,
+      subtitle: decisionSubtitle,
+      decision: chosenDecision,
+      showPayoutOption: showPayoutOption,
+      onSubmit: chosenDecision == 'approve' ? onApprove : onReject,
+    );
+  }
+
+  List<_ApprovalTabKind> _visibleTabs({
+    required bool manageAttendance,
+    required bool manageReimbursements,
+    required ApprovalsQueue? queue,
+  }) {
+    if (!manageAttendance && !manageReimbursements) {
+      return _ApprovalTabKind.values;
+    }
+
+    final tabs = <_ApprovalTabKind>[];
+    if (manageAttendance || (queue?.leaves.isNotEmpty ?? false)) {
+      tabs.add(_ApprovalTabKind.leaves);
+    }
+    if (manageAttendance || (queue?.overtimes.isNotEmpty ?? false)) {
+      tabs.add(_ApprovalTabKind.overtimes);
+    }
+    if (manageReimbursements || (queue?.reimbursements.isNotEmpty ?? false)) {
+      tabs.add(_ApprovalTabKind.reimbursements);
+    }
+    return tabs.isEmpty ? _ApprovalTabKind.values : tabs;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final queueAsync = ref.watch(approvalsQueueProvider);
+    final perms = ref.watch(authControllerProvider).user?.permissions;
+    final manageAttendance = perms?.manageAttendance ?? false;
+    final manageReimbursements = perms?.manageReimbursements ?? false;
     final theme = Theme.of(context);
+    final colors = context.colors;
 
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Persetujuan Tim'),
-          bottom: queueAsync.maybeWhen(
-            data: (q) => TabBar(
-              tabs: [
-                Tab(text: 'Cuti (${q.leaves.length})'),
-                Tab(text: 'Lembur (${q.overtimes.length})'),
-                Tab(text: 'Reimburse (${q.reimbursements.length})'),
+    final tabs = _visibleTabs(
+      manageAttendance: manageAttendance,
+      manageReimbursements: manageReimbursements,
+      queue: queueAsync.value,
+    );
+
+    String tabLabel(_ApprovalTabKind kind, ApprovalsQueue? q) {
+      return switch (kind) {
+        _ApprovalTabKind.leaves =>
+          q == null ? 'Cuti' : 'Cuti (${q.leaves.length})',
+        _ApprovalTabKind.overtimes =>
+          q == null ? 'Lembur' : 'Lembur (${q.overtimes.length})',
+        _ApprovalTabKind.reimbursements =>
+          q == null ? 'Reimburse' : 'Reimburse (${q.reimbursements.length})',
+      };
+    }
+
+    Widget buildTabContent(
+      _ApprovalTabKind kind,
+      ApprovalsQueue queue,
+      ApprovalRepository repo,
+    ) {
+      Future<void> refresh() async {
+        ref.invalidate(approvalsQueueProvider);
+        await ref.read(approvalsQueueProvider.future);
+      }
+
+      return switch (kind) {
+        _ApprovalTabKind.leaves => _QueueList<LeaveApprovalItem>(
+            items: queue.leaves,
+            emptyLabel: 'Tidak ada pengajuan cuti yang menunggu.',
+            onRefresh: refresh,
+            itemBuilder: (item) => _ApprovalCard(
+              employeeName: item.employeeName,
+              employeeNip: item.employeeNip,
+              branchCode: item.branchCode,
+              title: item.leaveType,
+              subtitle:
+                  '${AppFormatters.dateShortWithDay(item.startDate)} – ${AppFormatters.dateShortWithDay(item.endDate)} (${AppFormatters.daysLabel(item.daysCount)})',
+              reason: item.reason,
+              status: item.status,
+              verificationChips: [
+                if (item.managerApproverName != null)
+                  _VerifChip(
+                    icon: Icons.verified_outlined,
+                    label: 'Atasan: ${item.managerApproverName}',
+                    bg: colors.infoBg,
+                    fg: colors.infoFg,
+                  ),
+                if (item.hasAttachment)
+                  _VerifChip(
+                    icon: Icons.attach_file_rounded,
+                    label: 'Ada Lampiran',
+                    bg: colors.accent,
+                    fg: colors.accentForeground,
+                  ),
               ],
-            ),
-            orElse: () => const TabBar(
-              tabs: [
-                Tab(text: 'Cuti'),
-                Tab(text: 'Lembur'),
-                Tab(text: 'Reimburse'),
-              ],
+              onInspect: () => _openVerificationSheet(
+                context,
+                ref,
+                sheetTitle: 'Verifikasi Cuti / Izin',
+                decisionTitle: 'Cuti',
+                decisionSubtitle: '${item.employeeName} • ${item.leaveType}',
+                showPayoutOption: false,
+                content: _LeaveVerificationBody(item: item),
+                onApprove: (note, _) => repo.decideLeave(
+                  id: item.id,
+                  decision: 'approve',
+                  decisionNote: note,
+                ),
+                onReject: (note, _) => repo.decideLeave(
+                  id: item.id,
+                  decision: 'reject',
+                  decisionNote: note,
+                ),
+              ),
+              onApprove: () => _openDecisionSheet(
+                context,
+                ref,
+                title: 'Cuti',
+                subtitle: '${item.employeeName} • ${item.leaveType}',
+                decision: 'approve',
+                showPayoutOption: false,
+                onSubmit: (note, _) => repo.decideLeave(
+                  id: item.id,
+                  decision: 'approve',
+                  decisionNote: note,
+                ),
+              ),
+              onReject: () => _openDecisionSheet(
+                context,
+                ref,
+                title: 'Cuti',
+                subtitle: '${item.employeeName} • ${item.leaveType}',
+                decision: 'reject',
+                showPayoutOption: false,
+                onSubmit: (note, _) => repo.decideLeave(
+                  id: item.id,
+                  decision: 'reject',
+                  decisionNote: note,
+                ),
+              ),
             ),
           ),
+        _ApprovalTabKind.overtimes => _QueueList<OvertimeApprovalItem>(
+            items: queue.overtimes,
+            emptyLabel: 'Tidak ada pengajuan lembur yang menunggu.',
+            onRefresh: refresh,
+            itemBuilder: (item) => _ApprovalCard(
+              employeeName: item.employeeName,
+              employeeNip: item.employeeNip,
+              branchCode: item.branchCode,
+              title: AppFormatters.dateShortWithDay(item.workDate),
+              subtitle:
+                  '${item.startTime} – ${item.endTime} (${AppFormatters.durationMinutes(item.durationMinutes)})',
+              reason: item.reason,
+              status: item.status,
+              verificationChips: _buildOvertimeChips(context, item),
+              onInspect: () => _openVerificationSheet(
+                context,
+                ref,
+                sheetTitle: 'Verifikasi Data Lembur',
+                decisionTitle: 'Lembur',
+                decisionSubtitle: '${item.employeeName} • ${item.workDate}',
+                showPayoutOption: false,
+                content: _OvertimeVerificationBody(item: item),
+                onApprove: (note, _) => repo.decideOvertime(
+                  id: item.id,
+                  decision: 'approve',
+                  decisionNote: note,
+                ),
+                onReject: (note, _) => repo.decideOvertime(
+                  id: item.id,
+                  decision: 'reject',
+                  decisionNote: note,
+                ),
+              ),
+              onApprove: () => _openDecisionSheet(
+                context,
+                ref,
+                title: 'Lembur',
+                subtitle: '${item.employeeName} • ${item.workDate}',
+                decision: 'approve',
+                showPayoutOption: false,
+                onSubmit: (note, _) => repo.decideOvertime(
+                  id: item.id,
+                  decision: 'approve',
+                  decisionNote: note,
+                ),
+              ),
+              onReject: () => _openDecisionSheet(
+                context,
+                ref,
+                title: 'Lembur',
+                subtitle: '${item.employeeName} • ${item.workDate}',
+                decision: 'reject',
+                showPayoutOption: false,
+                onSubmit: (note, _) => repo.decideOvertime(
+                  id: item.id,
+                  decision: 'reject',
+                  decisionNote: note,
+                ),
+              ),
+            ),
+          ),
+        _ApprovalTabKind.reimbursements =>
+          _QueueList<ReimbursementApprovalItem>(
+            items: queue.reimbursements,
+            emptyLabel: 'Tidak ada klaim reimbursement yang menunggu.',
+            onRefresh: refresh,
+            itemBuilder: (item) => _ApprovalCard(
+              employeeName: item.employeeName,
+              employeeNip: item.employeeNip,
+              branchCode: item.branchCode,
+              title: '${item.merchant} • ${AppFormatters.rupiah(item.amount)}',
+              subtitle:
+                  '${item.category} • ${AppFormatters.dateShortWithDay(item.transactionDate)}',
+              reason: item.description,
+              status: item.status,
+              verificationChips: _buildReimbursementChips(context, item),
+              onInspect: () => _openVerificationSheet(
+                context,
+                ref,
+                sheetTitle: 'Verifikasi Reimbursement',
+                decisionTitle: 'Reimbursement',
+                decisionSubtitle:
+                    '${item.employeeName} • ${AppFormatters.rupiah(item.amount)}',
+                showPayoutOption:
+                    manageReimbursements && item.status == 'pending_finance',
+                content: _ReimbursementVerificationBody(item: item),
+                onApprove: (note, payout) => repo.decideReimbursement(
+                  publicId: item.publicId,
+                  decision: 'approve',
+                  decisionNote: note,
+                  payoutMethod: payout,
+                ),
+                onReject: (note, _) => repo.decideReimbursement(
+                  publicId: item.publicId,
+                  decision: 'reject',
+                  decisionNote: note,
+                ),
+              ),
+              onApprove: () => _openDecisionSheet(
+                context,
+                ref,
+                title: 'Reimbursement',
+                subtitle:
+                    '${item.employeeName} • ${AppFormatters.rupiah(item.amount)}',
+                decision: 'approve',
+                showPayoutOption:
+                    manageReimbursements && item.status == 'pending_finance',
+                onSubmit: (note, payout) => repo.decideReimbursement(
+                  publicId: item.publicId,
+                  decision: 'approve',
+                  decisionNote: note,
+                  payoutMethod: payout,
+                ),
+              ),
+              onReject: () => _openDecisionSheet(
+                context,
+                ref,
+                title: 'Reimbursement',
+                subtitle:
+                    '${item.employeeName} • ${AppFormatters.rupiah(item.amount)}',
+                decision: 'reject',
+                showPayoutOption: false,
+                onSubmit: (note, _) => repo.decideReimbursement(
+                  publicId: item.publicId,
+                  decision: 'reject',
+                  decisionNote: note,
+                ),
+              ),
+            ),
+          ),
+      };
+    }
+
+    final singleTab = tabs.length == 1;
+    final appBarTitle =
+        singleTab && tabs.first == _ApprovalTabKind.reimbursements
+            ? 'Persetujuan Reimbursement'
+            : 'Persetujuan Tim';
+
+    final body = queueAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.error_outline_rounded,
+                size: 36,
+                color: theme.colorScheme.error,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                error is ApiException
+                    ? error.message
+                    : 'Gagal memuat antrean persetujuan.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: () => ref.invalidate(approvalsQueueProvider),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
         ),
-        body: queueAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
+      ),
+      data: (queue) {
+        final repo = ref.read(approvalRepositoryProvider);
+        if (singleTab) {
+          return buildTabContent(tabs.first, queue, repo);
+        }
+        return TabBarView(
+          children: [
+            for (final kind in tabs) buildTabContent(kind, queue, repo),
+          ],
+        );
+      },
+    );
+
+    if (singleTab) {
+      return Scaffold(
+        appBar: AppBar(title: Text(appBarTitle)),
+        body: body,
+      );
+    }
+
+    return DefaultTabController(
+      key: ValueKey(tabs.map((e) => e.name).join(',')),
+      length: tabs.length,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(appBarTitle),
+          bottom: TabBar(
+            tabs: [
+              for (final kind in tabs)
+                Tab(text: tabLabel(kind, queueAsync.value)),
+            ],
+          ),
+        ),
+        body: body,
+      ),
+    );
+  }
+
+  List<Widget> _buildOvertimeChips(
+    BuildContext context,
+    OvertimeApprovalItem item,
+  ) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final isDark = theme.brightness == Brightness.dark;
+    final errorFg = isDark ? const Color(0xFFFF9CA3) : theme.colorScheme.error;
+    final errorBg = theme.colorScheme.error.withValues(alpha: 0.14);
+    final tzAbbr = AppFormatters.timezoneAbbr(item.timezone);
+    final att = item.attendanceRecord;
+
+    return [
+      if (att == null)
+        _VerifChip(
+          icon: Icons.warning_amber_rounded,
+          label: 'Tanpa absensi',
+          bg: errorBg,
+          fg: errorFg,
+        )
+      else if (att.hasClockIn && att.hasClockOut)
+        _VerifChip(
+          icon: Icons.check_circle_outline_rounded,
+          label:
+              'Absensi ${AppFormatters.isoClockTime(att.clockInAt)}–${AppFormatters.isoClockTime(att.clockOutAt)} $tzAbbr',
+          bg: colors.successBg,
+          fg: colors.successFg,
+        )
+      else
+        _VerifChip(
+          icon: Icons.hourglass_bottom_rounded,
+          label: att.hasClockIn ? 'Belum Clock-Out' : 'Absensi tidak lengkap',
+          bg: colors.warningBg,
+          fg: colors.warningFg,
+        ),
+      if (att?.needsReview == true)
+        _VerifChip(
+          icon: Icons.flag_rounded,
+          label: 'Absensi perlu tinjauan',
+          bg: colors.warningBg,
+          fg: colors.warningFg,
+        ),
+      if (item.managerApproverName != null)
+        _VerifChip(
+          icon: Icons.verified_outlined,
+          label: 'Atasan: ${item.managerApproverName}',
+          bg: colors.infoBg,
+          fg: colors.infoFg,
+        ),
+    ];
+  }
+
+  List<Widget> _buildReimbursementChips(
+    BuildContext context,
+    ReimbursementApprovalItem item,
+  ) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final isDark = theme.brightness == Brightness.dark;
+    final errorFg = isDark ? const Color(0xFFFF9CA3) : theme.colorScheme.error;
+    final errorBg = theme.colorScheme.error.withValues(alpha: 0.14);
+    final plafon = item.plafon;
+
+    return [
+      if (plafon != null)
+        plafon.exceedsAnyLimit
+            ? _VerifChip(
+                icon: Icons.error_outline_rounded,
+                label: 'Melebihi plafon',
+                bg: errorBg,
+                fg: errorFg,
+              )
+            : (plafon.monthlyLimit != null || plafon.annualLimit != null)
+                ? _VerifChip(
+                    icon: Icons.verified_outlined,
+                    label: 'Dalam plafon',
+                    bg: colors.successBg,
+                    fg: colors.successFg,
+                  )
+                : _VerifChip(
+                    icon: Icons.all_inclusive_rounded,
+                    label: 'Tanpa plafon',
+                    bg: colors.muted,
+                    fg: colors.mutedForeground,
+                  ),
+      if (item.hasReceipt)
+        _VerifChip(
+          icon: Icons.receipt_outlined,
+          label: item.isImageReceipt ? 'Lihat Struk' : 'Ada PDF',
+          bg: colors.accent,
+          fg: colors.accentForeground,
+        )
+      else if (item.requiresReceipt)
+        _VerifChip(
+          icon: Icons.warning_amber_rounded,
+          label: 'Struk belum ada',
+          bg: errorBg,
+          fg: errorFg,
+        ),
+      if (item.managerApproverName != null)
+        _VerifChip(
+          icon: Icons.verified_user_outlined,
+          label: 'Atasan: ${item.managerApproverName}',
+          bg: colors.infoBg,
+          fg: colors.infoFg,
+        ),
+    ];
+  }
+}
+
+class _OvertimeVerificationBody extends StatelessWidget {
+  const _OvertimeVerificationBody({required this.item});
+
+  final OvertimeApprovalItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final isDark = theme.brightness == Brightness.dark;
+    final errorFg = isDark ? const Color(0xFFFF9CA3) : theme.colorScheme.error;
+    final errorBg = theme.colorScheme.error.withValues(alpha: 0.12);
+    final tzAbbr = AppFormatters.timezoneAbbr(item.timezone);
+    final att = item.attendanceRecord;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _VerifHeader(
+          employeeName: item.employeeName,
+          employeeNip: item.employeeNip,
+          branchCode: item.branchCode,
+          status: item.status,
+          managerApproverName: item.managerApproverName,
+        ),
+        const SizedBox(height: 16),
+        _VerifSection(
+          title: 'Rincian Pengajuan Lembur',
+          children: [
+            _KVRow(
+              label: 'Tanggal',
+              value: AppFormatters.dateShortWithDay(item.workDate),
+            ),
+            _KVRow(
+              label: 'Jam Lembur',
+              value: '${item.startTime} – ${item.endTime} $tzAbbr',
+            ),
+            _KVRow(
+              label: 'Durasi',
+              value: AppFormatters.durationMinutes(item.durationMinutes),
+            ),
+            if (item.schedule != null)
+              _KVRow(
+                label: 'Jadwal Kerja',
+                value:
+                    '${item.schedule!.name} (${item.schedule!.startTime}–${item.schedule!.endTime})',
+              ),
+            const SizedBox(height: 6),
+            Text(
+              'Alasan',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(item.reason, style: theme.textTheme.bodySmall),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _VerifSection(
+          title: 'Verifikasi Absensi Aktual',
+          children: [
+            if (att == null)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: errorBg,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded, size: 18, color: errorFg),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Tidak ditemukan catatan absensi pada tanggal lembur ini.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: errorFg,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              _KVRow(
+                label: 'Mode Kerja',
+                value: AppFormatters.workModeLabel(att.workMode),
+              ),
+              _KVRow(
+                label: 'Clock-In Aktual',
+                value: att.hasClockIn
+                    ? '${AppFormatters.isoClockTime(att.clockInAt)} $tzAbbr'
+                    : '-',
+              ),
+              _KVRow(
+                label: 'Clock-Out Aktual',
+                value: att.hasClockOut
+                    ? '${AppFormatters.isoClockTime(att.clockOutAt)} $tzAbbr'
+                    : 'Belum tercatat',
+              ),
+              _KVRow(
+                label: 'Total Durasi Kerja',
+                value: att.workMinutes > 0
+                    ? AppFormatters.durationMinutes(att.workMinutes)
+                    : '-',
+              ),
+              if (att.needsReview) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: colors.warningBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.flag_rounded, size: 16, color: colors.warningFg),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Absensi hari tersebut ditandai perlu tinjauan HR (mis. luar radius atau mock GPS).',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.warningFg,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ReimbursementVerificationBody extends StatelessWidget {
+  const _ReimbursementVerificationBody({required this.item});
+
+  final ReimbursementApprovalItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final plafon = item.plafon;
+    final isDark = theme.brightness == Brightness.dark;
+    final errorFg = isDark ? const Color(0xFFFF9CA3) : theme.colorScheme.error;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _VerifHeader(
+          employeeName: item.employeeName,
+          employeeNip: item.employeeNip,
+          branchCode: item.branchCode,
+          status: item.status,
+          managerApproverName: item.managerApproverName,
+        ),
+        const SizedBox(height: 16),
+        _VerifSection(
+          title: 'Rincian Klaim',
+          children: [
+            _KVRow(label: 'Merchant', value: item.merchant),
+            _KVRow(
+              label: 'Kategori',
+              value:
+                  '${item.category}${item.isTaxable ? ' (Kena Pajak)' : ''}',
+            ),
+            _KVRow(
+              label: 'Nominal Klaim',
+              value: AppFormatters.rupiah(item.amount),
+            ),
+            _KVRow(
+              label: 'Tanggal Transaksi',
+              value: AppFormatters.dateShortWithDay(item.transactionDate),
+            ),
+            _KVRow(
+              label: 'Metode Pencairan',
+              value: item.payoutMethodLabel,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Keterangan',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(item.description, style: theme.textTheme.bodySmall),
+          ],
+        ),
+        if (plafon != null) ...[
+          const SizedBox(height: 14),
+          _VerifSection(
+            title: 'Verifikasi Plafon (Termasuk Klaim Ini)',
+            children: [
+              if (plafon.monthlyLimit != null) ...[
+                _PlafonBar(
+                  label: 'Bulan Ini',
+                  used: plafon.monthlyUsed,
+                  limit: plafon.monthlyLimit!,
+                  exceeded: plafon.exceedsMonthlyLimit,
+                  progress: plafon.monthlyProgress ?? 0,
+                  errorFg: errorFg,
+                ),
+                if (plafon.annualLimit != null) const SizedBox(height: 12),
+              ],
+              if (plafon.annualLimit != null)
+                _PlafonBar(
+                  label: 'Tahun Ini',
+                  used: plafon.annualUsed,
+                  limit: plafon.annualLimit!,
+                  exceeded: plafon.exceedsAnnualLimit,
+                  progress: plafon.annualProgress ?? 0,
+                  errorFg: errorFg,
+                ),
+              if (plafon.monthlyLimit == null && plafon.annualLimit == null)
+                _KVRow(
+                  label: 'Total Terpakai Tahun Ini',
+                  value: '${AppFormatters.rupiah(plafon.annualUsed)} (Tanpa plafon)',
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 14),
+        _VerifSection(
+          title: 'Bukti Struk / Nota',
+          children: [
+            _AttachmentPreviewBox(
+              attachmentId: item.receiptId,
+              fileName: item.receiptName,
+              mimeType: item.receiptMime,
+              emptyText: item.requiresReceipt
+                  ? 'Perhatian: Kategori ini mewajibkan struk, namun belum ada bukti yang terlampir.'
+                  : 'Tidak ada bukti struk yang dilampirkan.',
+              isWarningWhenEmpty: item.requiresReceipt,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _LeaveVerificationBody extends StatelessWidget {
+  const _LeaveVerificationBody({required this.item});
+
+  final LeaveApprovalItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _VerifHeader(
+          employeeName: item.employeeName,
+          employeeNip: item.employeeNip,
+          branchCode: item.branchCode,
+          status: item.status,
+          managerApproverName: item.managerApproverName,
+        ),
+        const SizedBox(height: 16),
+        _VerifSection(
+          title: 'Rincian Cuti / Izin',
+          children: [
+            _KVRow(label: 'Jenis', value: item.leaveType),
+            _KVRow(
+              label: 'Tanggal',
+              value:
+                  '${AppFormatters.dateShortWithDay(item.startDate)} – ${AppFormatters.dateShortWithDay(item.endDate)}',
+            ),
+            _KVRow(
+              label: 'Durasi',
+              value: AppFormatters.daysLabel(item.daysCount),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Alasan',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.mutedForeground,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(item.reason, style: theme.textTheme.bodySmall),
+          ],
+        ),
+        if (item.hasAttachment) ...[
+          const SizedBox(height: 14),
+          _VerifSection(
+            title: 'Lampiran Pendukung',
+            children: [
+              _AttachmentPreviewBox(
+                attachmentId: item.attachmentId,
+                fileName: item.attachmentName,
+                mimeType: item.attachmentMime,
+                emptyText: 'Tidak ada lampiran.',
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _AttachmentPreviewBox extends ConsumerWidget {
+  const _AttachmentPreviewBox({
+    required this.attachmentId,
+    required this.fileName,
+    required this.mimeType,
+    required this.emptyText,
+    this.isWarningWhenEmpty = false,
+  });
+
+  final String? attachmentId;
+  final String? fileName;
+  final String? mimeType;
+  final String emptyText;
+  final bool isWarningWhenEmpty;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+
+    if (attachmentId == null || attachmentId!.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: isWarningWhenEmpty ? colors.warningBg : colors.muted,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          emptyText,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: isWarningWhenEmpty
+                ? colors.warningFg
+                : colors.mutedForeground,
+            fontWeight:
+                isWarningWhenEmpty ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+      );
+    }
+
+    final isImage = mimeType != null && mimeType!.startsWith('image/');
+    if (!isImage) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: colors.muted,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.picture_as_pdf_rounded,
+              color: theme.colorScheme.primary,
+              size: 28,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
               child: Column(
-                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: 36,
-                    color: theme.colorScheme.error,
-                  ),
-                  const SizedBox(height: 10),
                   Text(
-                    error is ApiException
-                        ? error.message
-                        : 'Gagal memuat antrean persetujuan.',
-                    textAlign: TextAlign.center,
+                    fileName ?? 'Dokumen PDF',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  const SizedBox(height: 14),
-                  OutlinedButton.icon(
-                    onPressed: () => ref.invalidate(approvalsQueueProvider),
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Coba Lagi'),
+                  const SizedBox(height: 2),
+                  Text(
+                    'File PDF terlampir — dapat dibuka lengkap dari portal web.',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.mutedForeground,
+                    ),
                   ),
                 ],
               ),
             ),
+          ],
+        ),
+      );
+    }
+
+    final bytesAsync = ref.watch(approvalAttachmentBytesProvider(attachmentId!));
+    return bytesAsync.when(
+      loading: () => Container(
+        height: 180,
+        decoration: BoxDecoration(
+          color: colors.muted,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        alignment: Alignment.center,
+        child: const CircularProgressIndicator(strokeWidth: 2.4),
+      ),
+      error: (error, _) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: colors.muted,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          children: [
+            Text(
+              error is ApiException
+                  ? error.message
+                  : 'Gagal memuat pratinjau gambar.',
+              style: theme.textTheme.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () => ref.invalidate(
+                approvalAttachmentBytesProvider(attachmentId!),
+              ),
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              label: const Text('Coba Lagi'),
+            ),
+          ],
+        ),
+      ),
+      data: (bytes) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            onTap: () {
+              showDialog<void>(
+                context: context,
+                builder: (context) => Dialog(
+                  insetPadding: const EdgeInsets.all(12),
+                  backgroundColor: Colors.black,
+                  child: Stack(
+                    children: [
+                      InteractiveViewer(
+                        maxScale: 4.0,
+                        child: Center(
+                          child: Image.memory(bytes, fit: BoxFit.contain),
+                        ),
+                      ),
+                      Positioned(
+                        right: 8,
+                        top: 8,
+                        child: IconButton.filled(
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.black54,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: AspectRatio(
+                aspectRatio: 4 / 3,
+                child: Image.memory(
+                  bytes,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
           ),
-          data: (queue) {
-            final repo = ref.read(approvalRepositoryProvider);
-            return TabBarView(
-              children: [
-                _QueueList<LeaveApprovalItem>(
-                  items: queue.leaves,
-                  emptyLabel: 'Tidak ada pengajuan cuti yang menunggu.',
-                  onRefresh: () async {
-                    ref.invalidate(approvalsQueueProvider);
-                    await ref.read(approvalsQueueProvider.future);
-                  },
-                  itemBuilder: (item) => _ApprovalCard(
-                    employeeName: item.employeeName,
-                    branchCode: item.branchCode,
-                    title: item.leaveType,
-                    subtitle:
-                        '${AppFormatters.dateShortWithDay(item.startDate)} – ${AppFormatters.dateShortWithDay(item.endDate)} (${AppFormatters.daysLabel(item.daysCount)})',
-                    reason: item.reason,
-                    status: item.status,
-                    hasAttachment: item.attachmentUrl != null,
-                    onApprove: () => _openDecisionSheet(
-                      context,
-                      ref,
-                      title: 'Cuti',
-                      subtitle: '${item.employeeName} • ${item.leaveType}',
-                      decision: 'approve',
-                      showPayoutOption: false,
-                      onSubmit: (note, _) => repo.decideLeave(
-                        id: item.id,
-                        decision: 'approve',
-                        decisionNote: note,
-                      ),
-                    ),
-                    onReject: () => _openDecisionSheet(
-                      context,
-                      ref,
-                      title: 'Cuti',
-                      subtitle: '${item.employeeName} • ${item.leaveType}',
-                      decision: 'reject',
-                      showPayoutOption: false,
-                      onSubmit: (note, _) => repo.decideLeave(
-                        id: item.id,
-                        decision: 'reject',
-                        decisionNote: note,
-                      ),
-                    ),
-                  ),
+          const SizedBox(height: 6),
+          Text(
+            'Ketuk gambar untuk memperbesar${fileName != null ? ' • $fileName' : ''}',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colors.mutedForeground,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlafonBar extends StatelessWidget {
+  const _PlafonBar({
+    required this.label,
+    required this.used,
+    required this.limit,
+    required this.exceeded,
+    required this.progress,
+    required this.errorFg,
+  });
+
+  final String label;
+  final int used;
+  final int limit;
+  final bool exceeded;
+  final double progress;
+  final Color errorFg;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
-                _QueueList<OvertimeApprovalItem>(
-                  items: queue.overtimes,
-                  emptyLabel: 'Tidak ada pengajuan lembur yang menunggu.',
-                  onRefresh: () async {
-                    ref.invalidate(approvalsQueueProvider);
-                    await ref.read(approvalsQueueProvider.future);
-                  },
-                  itemBuilder: (item) => _ApprovalCard(
-                    employeeName: item.employeeName,
-                    branchCode: item.branchCode,
-                    title: AppFormatters.dateShortWithDay(item.workDate),
-                    subtitle:
-                        '${item.startTime} – ${item.endTime} (${AppFormatters.durationMinutes(item.durationMinutes)})',
-                    reason: item.reason,
-                    status: item.status,
-                    hasAttachment: false,
-                    onApprove: () => _openDecisionSheet(
-                      context,
-                      ref,
-                      title: 'Lembur',
-                      subtitle: '${item.employeeName} • ${item.workDate}',
-                      decision: 'approve',
-                      showPayoutOption: false,
-                      onSubmit: (note, _) => repo.decideOvertime(
-                        id: item.id,
-                        decision: 'approve',
-                        decisionNote: note,
-                      ),
-                    ),
-                    onReject: () => _openDecisionSheet(
-                      context,
-                      ref,
-                      title: 'Lembur',
-                      subtitle: '${item.employeeName} • ${item.workDate}',
-                      decision: 'reject',
-                      showPayoutOption: false,
-                      onSubmit: (note, _) => repo.decideOvertime(
-                        id: item.id,
-                        decision: 'reject',
-                        decisionNote: note,
-                      ),
-                    ),
-                  ),
+              ),
+            ),
+            Text(
+              '${AppFormatters.rupiah(used)} / ${AppFormatters.rupiah(limit)}',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: exceeded ? errorFg : colors.mutedForeground,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 8,
+            backgroundColor: colors.muted,
+            color: exceeded
+                ? theme.colorScheme.error
+                : theme.colorScheme.primary,
+          ),
+        ),
+        if (exceeded) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Melebihi plafon sebesar ${AppFormatters.rupiah(used - limit)}.',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: errorFg,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _VerifHeader extends StatelessWidget {
+  const _VerifHeader({
+    required this.employeeName,
+    this.employeeNip,
+    this.branchCode,
+    required this.status,
+    this.managerApproverName,
+  });
+
+  final String employeeName;
+  final String? employeeNip;
+  final String? branchCode;
+  final String status;
+  final String? managerApproverName;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final meta = [
+      ?employeeNip,
+      if (branchCode != null) 'Cabang $branchCode',
+    ].join(' • ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                employeeName,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
-                _QueueList<ReimbursementApprovalItem>(
-                  items: queue.reimbursements,
-                  emptyLabel: 'Tidak ada klaim reimbursement yang menunggu.',
-                  onRefresh: () async {
-                    ref.invalidate(approvalsQueueProvider);
-                    await ref.read(approvalsQueueProvider.future);
-                  },
-                  itemBuilder: (item) => _ApprovalCard(
-                    employeeName: item.employeeName,
-                    branchCode: item.branchCode,
-                    title: '${item.merchant} • ${AppFormatters.rupiah(item.amount)}',
-                    subtitle:
-                        '${item.category} • ${AppFormatters.dateShortWithDay(item.transactionDate)}',
-                    reason: item.description,
-                    status: item.status,
-                    hasAttachment: item.receiptUrl != null,
-                    onApprove: () => _openDecisionSheet(
-                      context,
-                      ref,
-                      title: 'Reimbursement',
-                      subtitle:
-                          '${item.employeeName} • ${AppFormatters.rupiah(item.amount)}',
-                      decision: 'approve',
-                      showPayoutOption: item.status == 'pending_finance',
-                      onSubmit: (note, payout) => repo.decideReimbursement(
-                        publicId: item.publicId,
-                        decision: 'approve',
-                        decisionNote: note,
-                        payoutMethod: payout,
-                      ),
-                    ),
-                    onReject: () => _openDecisionSheet(
-                      context,
-                      ref,
-                      title: 'Reimbursement',
-                      subtitle:
-                          '${item.employeeName} • ${AppFormatters.rupiah(item.amount)}',
-                      decision: 'reject',
-                      showPayoutOption: false,
-                      onSubmit: (note, _) => repo.decideReimbursement(
-                        publicId: item.publicId,
-                        decision: 'reject',
-                        decisionNote: note,
-                      ),
-                    ),
-                  ),
+              ),
+            ),
+            RequestStatusBadge(status: status),
+          ],
+        ),
+        if (meta.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            meta,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.mutedForeground,
+            ),
+          ),
+        ],
+        if (managerApproverName != null) ...[
+          const SizedBox(height: 8),
+          _VerifChip(
+            icon: Icons.verified_user_outlined,
+            label: 'Sudah disetujui atasan: $managerApproverName',
+            bg: colors.infoBg,
+            fg: colors.infoFg,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _VerifSection extends StatelessWidget {
+  const _VerifSection({
+    required this.title,
+    required this.children,
+  });
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.muted.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class _VerifChip extends StatelessWidget {
+  const _VerifChip({
+    required this.icon,
+    required this.label,
+    required this.bg,
+    required this.fg,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color bg;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: fg,
+                  fontWeight: FontWeight.w600,
                 ),
-              ],
-            );
-          },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KVRow extends StatelessWidget {
+  const _KVRow({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.mutedForeground,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: Text(
+              value,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              textAlign: TextAlign.end,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DecisionSheetResult {
+  const _DecisionSheetResult({
+    this.note,
+    this.payoutMethod,
+  });
+
+  final String? note;
+  final String? payoutMethod;
+}
+
+class _DecisionBottomSheet extends StatefulWidget {
+  const _DecisionBottomSheet({
+    required this.title,
+    required this.subtitle,
+    required this.isApprove,
+    required this.showPayoutOption,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool isApprove;
+  final bool showPayoutOption;
+
+  @override
+  State<_DecisionBottomSheet> createState() => _DecisionBottomSheetState();
+}
+
+class _DecisionBottomSheetState extends State<_DecisionBottomSheet> {
+  final _noteController = TextEditingController();
+  String _payoutMethod = 'separate';
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.isApprove
+                  ? 'Setujui ${widget.title}'
+                  : 'Tolak ${widget.title}',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              widget.subtitle,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: context.colors.mutedForeground,
+              ),
+            ),
+            if (widget.showPayoutOption && widget.isApprove) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Metode Pencairan',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(
+                    value: 'separate',
+                    label: Text('Transfer Terpisah'),
+                  ),
+                  ButtonSegment(
+                    value: 'payroll',
+                    label: Text('Gabung Gaji'),
+                  ),
+                ],
+                selected: {_payoutMethod},
+                onSelectionChanged: (selection) => setState(
+                  () => _payoutMethod = selection.first,
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Text(
+              'Catatan Keputusan (Opsional)',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _noteController,
+              maxLines: 2,
+              maxLength: 500,
+              decoration: InputDecoration(
+                hintText: widget.isApprove
+                    ? 'Contoh: Disetujui, silakan koordinasi delegasi.'
+                    : 'Contoh: Mohon lengkapi bukti atau ubah tanggal.',
+              ),
+            ),
+            const SizedBox(height: 14),
+            FilledButton(
+              style: widget.isApprove
+                  ? null
+                  : FilledButton.styleFrom(
+                      backgroundColor: theme.colorScheme.error,
+                      foregroundColor: theme.colorScheme.onError,
+                    ),
+              onPressed: () {
+                final note = _noteController.text.trim();
+                Navigator.of(context).pop(
+                  _DecisionSheetResult(
+                    note: note.isEmpty ? null : note,
+                    payoutMethod: (widget.showPayoutOption && widget.isApprove)
+                        ? _payoutMethod
+                        : null,
+                  ),
+                );
+              },
+              child: Text(widget.isApprove ? 'Ya, Setujui' : 'Ya, Tolak'),
+            ),
+          ],
         ),
       ),
     );
@@ -390,7 +1548,7 @@ class _QueueList<T> extends StatelessWidget {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
               itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (_, index) => itemBuilder(items[index]),
             ),
     );
@@ -400,23 +1558,27 @@ class _QueueList<T> extends StatelessWidget {
 class _ApprovalCard extends StatelessWidget {
   const _ApprovalCard({
     required this.employeeName,
+    this.employeeNip,
     this.branchCode,
     required this.title,
     required this.subtitle,
     required this.reason,
     required this.status,
-    required this.hasAttachment,
+    required this.verificationChips,
+    required this.onInspect,
     required this.onApprove,
     required this.onReject,
   });
 
   final String employeeName;
+  final String? employeeNip;
   final String? branchCode;
   final String title;
   final String subtitle;
   final String reason;
   final String status;
-  final bool hasAttachment;
+  final List<Widget> verificationChips;
+  final VoidCallback onInspect;
   final VoidCallback onApprove;
   final VoidCallback onReject;
 
@@ -424,99 +1586,120 @@ class _ApprovalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
+    final header = [
+      employeeName,
+      if (branchCode != null) '($branchCode)',
+    ].join(' ');
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    branchCode != null
-                        ? '$employeeName ($branchCode)'
-                        : employeeName,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                RequestStatusBadge(status: status),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.mutedForeground,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              reason,
-              style: theme.textTheme.bodySmall,
-            ),
-            if (hasAttachment) ...[
-              const SizedBox(height: 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: onInspect,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.attach_file_rounded,
-                    size: 14,
-                    color: theme.colorScheme.primary,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          header,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (employeeNip != null)
+                          Text(
+                            employeeNip!,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 8),
+                  RequestStatusBadge(status: status),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.mutedForeground,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(reason, style: theme.textTheme.bodySmall),
+              if (verificationChips.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: verificationChips,
+                ),
+              ],
+              const SizedBox(height: 10),
+              Row(
+                children: [
                   Text(
-                    'Lampiran tersedia di web',
+                    'Ketuk untuk verifikasi data',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.primary,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: theme.colorScheme.primary,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                        foregroundColor: theme.colorScheme.error,
+                        side: BorderSide(
+                          color: theme.colorScheme.error.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      onPressed: onReject,
+                      child: const Text('Tolak'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                      ),
+                      onPressed: onApprove,
+                      child: const Text('Setujui'),
+                    ),
+                  ),
                 ],
               ),
             ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
-                      foregroundColor: theme.colorScheme.error,
-                      side: BorderSide(
-                        color: theme.colorScheme.error.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    onPressed: onReject,
-                    child: const Text('Tolak'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
-                    ),
-                    onPressed: onApprove,
-                    child: const Text('Setujui'),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );

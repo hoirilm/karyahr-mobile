@@ -219,12 +219,12 @@ void main() {
     await tester.tap(find.text('Profil'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('BDG — Bandung'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Keluar dari Perangkat Ini'),
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, -200));
+
+    await tester.tap(find.byTooltip('Pengaturan'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -450));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Keluar dari Perangkat Ini'));
     await tester.pumpAndSettle();
