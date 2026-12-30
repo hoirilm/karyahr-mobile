@@ -122,6 +122,7 @@ void main() {
 
     // Pastikan menu Pengaturan di bagian bawah sudah dihilangkan (cukup ikon gerigi).
     expect(find.text('Pengaturan'), findsNothing);
+    expect(find.byTooltip('Kartu ID Digital'), findsOneWidget);
     expect(find.byTooltip('Pengaturan'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Pengaturan'));
@@ -130,7 +131,7 @@ void main() {
 
     expect(find.text('Tema'), findsOneWidget);
     expect(find.text('Ubah foto profil'), findsNothing);
-    expect(find.text('Sembunyikan Nominal Gaji'), findsOneWidget);
+    expect(find.text('Sembunyikan Nominal Gaji'), findsNothing);
 
     await tester.tap(find.text('Ganti Kata Sandi'));
     await tester.pump();

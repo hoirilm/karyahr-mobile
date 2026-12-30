@@ -94,7 +94,7 @@ class _ReimbursementFormScreenState
       return;
     }
 
-    final amount = int.tryParse(_amountController.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    final amount = AppFormatters.parseRupiahDigits(_amountController.text);
 
     setState(() => _isSubmitting = true);
     try {
@@ -301,13 +301,15 @@ class _ReimbursementFormScreenState
                           keyboardType: TextInputType.number,
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
+                            RupiahInputFormatter(),
                           ],
                           decoration: const InputDecoration(
                             prefixText: 'Rp ',
                             hintText: 'Min. 1.000',
                           ),
                           validator: (value) {
-                            final amount = int.tryParse(value ?? '') ?? 0;
+                            final amount =
+                                AppFormatters.parseRupiahDigits(value ?? '');
                             if (amount < 1000) {
                               return 'Nominal minimal Rp1.000.';
                             }

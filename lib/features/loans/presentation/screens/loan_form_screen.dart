@@ -36,7 +36,7 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
   }
 
   int get _principalAmount =>
-      int.tryParse(_amountController.text.replaceAll(RegExp(r'\D'), '')) ?? 0;
+      AppFormatters.parseRupiahDigits(_amountController.text);
 
   int get _estimatedInstallment =>
       _tenorMonths > 0 ? (_principalAmount / _tenorMonths).ceil() : 0;
@@ -135,14 +135,18 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
                       controller: _amountController,
                       enabled: !_isSubmitting,
                       keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        RupiahInputFormatter(),
+                      ],
                       onChanged: (_) => setState(() {}),
                       decoration: const InputDecoration(
                         prefixText: 'Rp ',
                         hintText: 'Min. 50.000',
                       ),
                       validator: (value) {
-                        final amount = int.tryParse(value ?? '') ?? 0;
+                        final amount =
+                            AppFormatters.parseRupiahDigits(value ?? '');
                         if (amount < 50000) {
                           return 'Nominal minimal Rp50.000.';
                         }

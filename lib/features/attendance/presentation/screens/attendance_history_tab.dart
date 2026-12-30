@@ -9,12 +9,21 @@ import '../../data/models/attendance_models.dart';
 import '../providers/attendance_controller.dart';
 import '../widgets/attendance_status_badge.dart';
 
-/// Tab Riwayat Absensi Bulanan dengan pemilih bulan, ringkasan, dan detail.
-class AttendanceHistoryTab extends ConsumerWidget {
+/// Tab Riwayat Absensi Bulanan dengan pemilih bulan, toggle Daftar/Kalender,
+/// ringkasan, dan detail.
+class AttendanceHistoryTab extends ConsumerStatefulWidget {
   const AttendanceHistoryTab({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AttendanceHistoryTab> createState() =>
+      _AttendanceHistoryTabState();
+}
+
+class _AttendanceHistoryTabState extends ConsumerState<AttendanceHistoryTab> {
+  bool _showCalendar = false;
+
+  @override
+  Widget build(BuildContext context) {
     final month = ref.watch(selectedHistoryMonthProvider);
     final currentMonth = AppFormatters.toMonthParam(DateTime.now());
     final canGoNext = month.compareTo(currentMonth) < 0;
@@ -112,8 +121,36 @@ class AttendanceHistoryTab extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _HistorySummaryCard(history: history),
+                const SizedBox(height: 12),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(
+                      value: false,
+                      icon: Icon(Icons.view_list_rounded, size: 18),
+                      label: Text('Daftar'),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      icon: Icon(Icons.calendar_month_rounded, size: 18),
+                      label: Text('Kalender'),
+                    ),
+                  ],
+                  selected: {_showCalendar},
+                  onSelectionChanged: (sel) =>
+                      setState(() => _showCalendar = sel.first),
+                ),
                 const SizedBox(height: 14),
-                if (history.records.isEmpty)
+                if (_showCalendar)
+                  _MonthlyCalendarCard(
+                    monthKey: month,
+                    records: history.records,
+                    onSelectRecord: (record) => _showRecordDetail(
+                      context,
+                      record: record,
+                      tzAbbr: tzAbbr,
+                    ),
+                  )
+                else if (history.records.isEmpty)
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -572,6 +609,219 @@ class _DetailRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MonthlyCalendarCard extends StatelessWidget {
+  const _MonthlyCalendarCard({
+    required this.monthKey,
+    required this.records,
+    required this.onSelectRecord,
+  });
+
+  final String monthKey;
+  final List<AttendanceRecord> records;
+  final void Function(AttendanceRecord record) onSelectRecord;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final parts = monthKey.split('-');
+    final year = parts.length == 2 ? int.tryParse(parts[0]) ?? 2026 : 2026;
+    final month = parts.length == 2 ? int.tryParse(parts[1]) ?? 1 : 1;
+
+    final firstDay = DateTime(year, month, 1);
+    final daysInMonth = DateTime(year, month + 1, 0).day;
+    final leadingBlanks = firstDay.weekday - 1; // Monday = 1
+    final now = DateTime.now();
+
+    final byDay = <int, AttendanceRecord>{};
+    for (final rec in records) {
+      final dt = DateTime.tryParse(rec.workDate);
+      if (dt != null && dt.year == year && dt.month == month) {
+        byDay[dt.day] = rec;
+      }
+    }
+
+    Color statusColor(AttendanceRecord rec) {
+      if (rec.needsReview) return theme.colorScheme.error;
+      return switch (rec.status.toLowerCase()) {
+        'late' => colors.warningFg,
+        'wfa' => colors.infoFg,
+        'present' => colors.successFg,
+        _ => theme.colorScheme.primary,
+      };
+    }
+
+    Color statusBg(AttendanceRecord rec) {
+      if (rec.needsReview) {
+        return theme.colorScheme.error.withValues(alpha: 0.14);
+      }
+      return switch (rec.status.toLowerCase()) {
+        'late' => colors.warningBg,
+        'wfa' => colors.infoBg,
+        'present' => colors.successBg,
+        _ => colors.accent,
+      };
+    }
+
+    const dayHeaders = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    final totalCells = leadingBlanks + daysInMonth;
+    final rows = (totalCells / 7).ceil();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Row(
+              children: dayHeaders
+                  .map(
+                    (label) => Expanded(
+                      child: Center(
+                        child: Text(
+                          label,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.mutedForeground,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 10),
+            for (var r = 0; r < rows; r++) ...[
+              Row(
+                children: List.generate(7, (c) {
+                  final cellIndex = r * 7 + c;
+                  final day = cellIndex - leadingBlanks + 1;
+                  if (day < 1 || day > daysInMonth) {
+                    return const Expanded(child: SizedBox(height: 44));
+                  }
+                  final rec = byDay[day];
+                  final isToday = now.year == year &&
+                      now.month == month &&
+                      now.day == day;
+                  final isWeekend = c >= 5;
+
+                  return Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: rec != null ? () => onSelectRecord(rec) : null,
+                      child: Container(
+                        height: 44,
+                        margin: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: rec != null ? statusBg(rec) : null,
+                          borderRadius: BorderRadius.circular(12),
+                          border: isToday
+                              ? Border.all(
+                                  color: theme.colorScheme.primary,
+                                  width: 1.8,
+                                )
+                              : null,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              '$day',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: rec != null || isToday
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: rec != null
+                                    ? statusColor(rec)
+                                    : isWeekend
+                                        ? colors.mutedForeground
+                                            .withValues(alpha: 0.65)
+                                        : theme.colorScheme.onSurface,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            if (rec != null) ...[
+                              const SizedBox(height: 2),
+                              Container(
+                                width: 5,
+                                height: 5,
+                                decoration: BoxDecoration(
+                                  color: statusColor(rec),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+              if (r < rows - 1) const SizedBox(height: 2),
+            ],
+            const SizedBox(height: 14),
+            const Divider(),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: [
+                _LegendDot(label: 'Hadir', color: colors.successFg),
+                _LegendDot(label: 'Terlambat', color: colors.warningFg),
+                _LegendDot(label: 'WFA', color: colors.infoFg),
+                _LegendDot(label: 'Tinjauan', color: theme.colorScheme.error),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Ketuk tanggal berwarna untuk melihat detail absensi.',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.mutedForeground,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({
+    required this.label,
+    required this.color,
+  });
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: context.colors.mutedForeground,
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+      ],
     );
   }
 }

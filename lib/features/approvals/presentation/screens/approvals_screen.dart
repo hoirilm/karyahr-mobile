@@ -234,6 +234,7 @@ class ApprovalsScreen extends ConsumerWidget {
             emptyLabel: 'Tidak ada pengajuan cuti yang menunggu.',
             onRefresh: refresh,
             itemBuilder: (item) => _ApprovalCard(
+              dismissKey: ValueKey('leave-${item.id}'),
               employeeName: item.employeeName,
               employeeNip: item.employeeNip,
               branchCode: item.branchCode,
@@ -310,6 +311,7 @@ class ApprovalsScreen extends ConsumerWidget {
             emptyLabel: 'Tidak ada pengajuan lembur yang menunggu.',
             onRefresh: refresh,
             itemBuilder: (item) => _ApprovalCard(
+              dismissKey: ValueKey('ot-${item.id}'),
               employeeName: item.employeeName,
               employeeNip: item.employeeNip,
               branchCode: item.branchCode,
@@ -372,6 +374,7 @@ class ApprovalsScreen extends ConsumerWidget {
             emptyLabel: 'Tidak ada klaim reimbursement yang menunggu.',
             onRefresh: refresh,
             itemBuilder: (item) => _ApprovalCard(
+              dismissKey: ValueKey('reimb-${item.publicId}'),
               employeeName: item.employeeName,
               employeeNip: item.employeeNip,
               branchCode: item.branchCode,
@@ -1567,10 +1570,32 @@ class _QueueList<T> extends StatelessWidget {
             )
           : ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (_, index) => itemBuilder(items[index]),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              itemCount: items.length + 1,
+              separatorBuilder: (_, index) =>
+                  SizedBox(height: index == 0 ? 8 : 12),
+              itemBuilder: (_, index) {
+                if (index == 0) {
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.swipe_rounded,
+                        size: 14,
+                        color: colors.mutedForeground,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Geser kanan untuk Setujui • kiri untuk Tolak',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: colors.mutedForeground,
+                            ),
+                      ),
+                    ],
+                  );
+                }
+                return itemBuilder(items[index - 1]);
+              },
             ),
     );
   }
@@ -1578,6 +1603,7 @@ class _QueueList<T> extends StatelessWidget {
 
 class _ApprovalCard extends StatelessWidget {
   const _ApprovalCard({
+    required this.dismissKey,
     required this.employeeName,
     this.employeeNip,
     this.branchCode,
@@ -1591,6 +1617,7 @@ class _ApprovalCard extends StatelessWidget {
     required this.onReject,
   });
 
+  final Key dismissKey;
   final String employeeName;
   final String? employeeNip;
   final String? branchCode;
@@ -1612,7 +1639,61 @@ class _ApprovalCard extends StatelessWidget {
       if (branchCode != null) '($branchCode)',
     ].join(' ');
 
-    return Card(
+    return Dismissible(
+      key: dismissKey,
+      direction: DismissDirection.horizontal,
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          onApprove();
+        } else {
+          onReject();
+        }
+        return false;
+      },
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        decoration: BoxDecoration(
+          color: colors.successBg,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.check_circle_rounded, color: colors.successFg),
+            const SizedBox(width: 8),
+            Text(
+              'Setujui',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colors.successFg,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+      secondaryBackground: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.error.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Text(
+              'Tolak',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.error,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(Icons.cancel_rounded, color: theme.colorScheme.error),
+          ],
+        ),
+      ),
+      child: Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
         onTap: onInspect,
@@ -1691,37 +1772,10 @@ class _ApprovalCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(44),
-                        foregroundColor: theme.colorScheme.error,
-                        side: BorderSide(
-                          color: theme.colorScheme.error.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      onPressed: onReject,
-                      child: const Text('Tolak'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(44),
-                      ),
-                      onPressed: onApprove,
-                      child: const Text('Setujui'),
-                    ),
-                  ),
-                ],
-              ),
             ],
           ),
         ),
+      ),
       ),
     );
   }

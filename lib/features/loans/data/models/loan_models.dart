@@ -10,6 +10,8 @@ class LoanItem {
     required this.startPeriod,
     required this.reason,
     required this.status,
+    this.approverName,
+    this.approvedAt,
     required this.installments,
   });
 
@@ -22,6 +24,8 @@ class LoanItem {
   final String startPeriod;
   final String reason;
   final String status;
+  final String? approverName;
+  final String? approvedAt;
   final List<LoanInstallment> installments;
 
   bool get canCancel => status == 'pending';
@@ -46,6 +50,8 @@ class LoanItem {
       startPeriod: (json['start_period'] ?? '').toString(),
       reason: (json['reason'] ?? '').toString(),
       status: (json['status'] ?? 'pending').toString(),
+      approverName: _toNullableString(json['approver_name']),
+      approvedAt: _toNullableString(json['approved_at']),
       installments: rawInstallments is List
           ? rawInstallments
               .whereType<Map<String, dynamic>>()
@@ -84,4 +90,10 @@ int? _toInt(dynamic value) {
   if (value is num) return value.toInt();
   if (value is String) return int.tryParse(value);
   return null;
+}
+
+String? _toNullableString(dynamic value) {
+  if (value == null) return null;
+  final text = value.toString().trim();
+  return text.isEmpty ? null : text;
 }

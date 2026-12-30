@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/security/biometric_gate.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/skeleton_box.dart';
 import '../../data/models/payslip_models.dart';
 import '../providers/payslip_controller.dart';
 
@@ -19,6 +21,31 @@ class PayslipDetailScreen extends ConsumerWidget {
   String _formatNominal(int amount, bool visible) =>
       visible ? AppFormatters.rupiah(amount) : 'Rp •••••••';
 
+  Future<void> _toggleVisibility(
+    BuildContext context,
+    WidgetRef ref,
+    bool currentlyVisible,
+  ) async {
+    if (currentlyVisible) {
+      ref.read(payslipVisibilityProvider.notifier).setVisible(false);
+      return;
+    }
+
+    final status = await ref.read(biometricGateProvider).authenticate(
+          reason: 'Verifikasi identitas untuk menampilkan nominal slip gaji.',
+        );
+    if (!context.mounted) return;
+
+    if (status == BiometricAuthStatus.cancelled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Verifikasi dibatalkan.')),
+      );
+      return;
+    }
+
+    ref.read(payslipVisibilityProvider.notifier).setVisible(true);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(payslipDetailProvider(publicId));
@@ -31,8 +58,7 @@ class PayslipDetailScreen extends ConsumerWidget {
         title: const Text('Detail Slip Gaji'),
         actions: [
           IconButton(
-            onPressed: () =>
-                ref.read(payslipVisibilityProvider.notifier).toggle(),
+            onPressed: () => _toggleVisibility(context, ref, isVisible),
             tooltip: isVisible ? 'Sembunyikan nominal' : 'Tampilkan nominal',
             icon: Icon(
               isVisible
@@ -43,7 +69,10 @@ class PayslipDetailScreen extends ConsumerWidget {
         ],
       ),
       body: detailAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const SkeletonCardList(
+          showSummaryCard: true,
+          itemCount: 2,
+        ),
         error: (error, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),

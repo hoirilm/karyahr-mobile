@@ -10,7 +10,6 @@ import '../../../../core/theme/theme_controller.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../attendance/data/device_sensors.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
-import '../../../payslips/presentation/providers/payslip_controller.dart';
 
 /// Halaman Pengaturan dengan pola *Inset Grouped List* modern (iOS / Material 3
 /// Expressive / Telegram): baris satu tingkat yang tenang, divider menjorok
@@ -137,7 +136,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final themeMode = ref.watch(themeModeProvider);
-    final payslipVisible = ref.watch(payslipVisibilityProvider);
     final destructiveColor =
         isDark ? const Color(0xFFFF8F96) : theme.colorScheme.error;
 
@@ -160,20 +158,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const _IndentedDivider(),
               _SettingsRow(
-                icon: Icons.visibility_off_outlined,
-                label: 'Sembunyikan Nominal Gaji',
-                trailing: Switch.adaptive(
-                  value: !payslipVisible,
-                  onChanged: (hide) => ref
-                      .read(payslipVisibilityProvider.notifier)
-                      .setVisible(!hide),
-                ),
-                onTap: () => ref
-                    .read(payslipVisibilityProvider.notifier)
-                    .setVisible(payslipVisible),
-              ),
-              const _IndentedDivider(),
-              _SettingsRow(
                 icon: Icons.admin_panel_settings_outlined,
                 label: 'Izin Lokasi & Kamera',
                 trailingText: 'Atur',
@@ -182,9 +166,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ref.read(locationServiceProvider).openAppSettings(),
               ),
             ],
-          ),
-          const _SectionFooter(
-            'Nominal slip gaji otomatis kembali tersensor setiap kali berganti akun.',
           ),
           const SizedBox(height: 22),
           const _SectionHeader('KEAMANAN & SESI'),
@@ -368,7 +349,6 @@ class _SettingsRow extends StatelessWidget {
     required this.icon,
     required this.label,
     this.trailingText,
-    this.trailing,
     this.showChevron = false,
     this.onTap,
   });
@@ -376,7 +356,6 @@ class _SettingsRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String? trailingText;
-  final Widget? trailing;
   final bool showChevron;
   final VoidCallback? onTap;
 
@@ -412,32 +391,28 @@ class _SettingsRow extends StatelessWidget {
                   ),
                 ),
               ),
-              if (trailing != null)
-                trailing!
-              else ...[
-                if (trailingText != null)
-                  Flexible(
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 10),
-                      child: Text(
-                        trailingText!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.mutedForeground,
-                          fontSize: 12.5,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+              if (trailingText != null)
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: Text(
+                      trailingText!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.mutedForeground,
+                        fontSize: 12.5,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                if (showChevron) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 20,
-                    color: colors.mutedForeground.withValues(alpha: 0.75),
-                  ),
-                ],
+                ),
+              if (showChevron) ...[
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: colors.mutedForeground.withValues(alpha: 0.75),
+                ),
               ],
             ],
           ),

@@ -311,6 +311,11 @@ class LoansScreen extends ConsumerWidget {
                                   color: colors.mutedForeground,
                                 ),
                               ),
+                              const SizedBox(height: 12),
+                              _LoanTimeline(
+                                status: loan.status,
+                                approverName: loan.approverName,
+                              ),
                               const SizedBox(height: 8),
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
@@ -352,6 +357,244 @@ class LoansScreen extends ConsumerWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _LoanTimeline extends StatelessWidget {
+  const _LoanTimeline({
+    required this.status,
+    this.approverName,
+  });
+
+  final String status;
+  final String? approverName;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final isDark = theme.brightness == Brightness.dark;
+    final s = status.toLowerCase();
+    final isRejected = s == 'rejected';
+    final errorFg = isDark ? const Color(0xFFFF9CA3) : theme.colorScheme.error;
+
+    final List<({String label, _LoanStepState state})> steps;
+    if (s == 'cancelled') {
+      steps = const [
+        (label: 'Diajukan', state: _LoanStepState.done),
+        (label: 'Dibatalkan', state: _LoanStepState.cancelled),
+      ];
+    } else if (s == 'active') {
+      steps = const [
+        (label: 'Diajukan', state: _LoanStepState.done),
+        (label: 'Finance', state: _LoanStepState.done),
+        (label: 'Cicilan', state: _LoanStepState.current),
+      ];
+    } else if (s == 'paid_off') {
+      steps = const [
+        (label: 'Diajukan', state: _LoanStepState.done),
+        (label: 'Finance', state: _LoanStepState.done),
+        (label: 'Lunas', state: _LoanStepState.done),
+      ];
+    } else if (isRejected) {
+      steps = const [
+        (label: 'Diajukan', state: _LoanStepState.done),
+        (label: 'Ditolak Finance', state: _LoanStepState.failed),
+        (label: 'Selesai', state: _LoanStepState.failed),
+      ];
+    } else {
+      steps = const [
+        (label: 'Diajukan', state: _LoanStepState.done),
+        (label: 'Finance', state: _LoanStepState.current),
+        (label: 'Lunas', state: _LoanStepState.upcoming),
+      ];
+    }
+
+    final summaryText = switch (s) {
+      'cancelled' => null,
+      'pending' => 'Menunggu persetujuan Tim Finance',
+      'active' => approverName != null
+          ? 'Disetujui oleh: $approverName (Finance) · Cicilan berjalan'
+          : 'Disetujui Tim Finance · Cicilan berjalan',
+      'paid_off' => approverName != null
+          ? 'Disetujui oleh: $approverName (Finance) · Lunas'
+          : 'Pinjaman telah lunas',
+      'rejected' => approverName != null
+          ? 'Ditolak oleh: $approverName (Finance)'
+          : 'Ditolak oleh Tim Finance',
+      _ => null,
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: List.generate(steps.length * 2 - 1, (index) {
+            if (index.isOdd) {
+              final leftState = steps[index ~/ 2].state;
+              final lineColor = switch (leftState) {
+                _LoanStepState.done => colors.successFg.withValues(alpha: 0.65),
+                _LoanStepState.failed =>
+                  theme.colorScheme.error.withValues(alpha: 0.55),
+                _ => colors.border.withValues(alpha: 0.7),
+              };
+              return Expanded(
+                child: Container(
+                  height: 2,
+                  margin: const EdgeInsets.only(bottom: 18),
+                  color: lineColor,
+                ),
+              );
+            }
+            final step = steps[index ~/ 2];
+            return _LoanTimelineNode(
+              label: step.label,
+              state: step.state,
+            );
+          }),
+        ),
+        if (summaryText != null) ...[
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 1.5),
+                child: Icon(
+                  switch (s) {
+                    'pending' => Icons.schedule_rounded,
+                    'rejected' => Icons.error_outline_rounded,
+                    'paid_off' || 'active' => Icons.verified_outlined,
+                    _ => Icons.info_outline_rounded,
+                  },
+                  size: 13,
+                  color: isRejected
+                      ? errorFg
+                      : s == 'pending'
+                          ? colors.warningFg
+                          : colors.mutedForeground,
+                ),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  summaryText,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: isRejected ? errorFg : colors.mutedForeground,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+enum _LoanStepState { done, current, upcoming, failed, cancelled }
+
+class _LoanTimelineNode extends StatelessWidget {
+  const _LoanTimelineNode({
+    required this.label,
+    required this.state,
+  });
+
+  final String label;
+  final _LoanStepState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final isDark = theme.brightness == Brightness.dark;
+
+    final (Color bg, Color fg, IconData? icon) = switch (state) {
+      _LoanStepState.done => (
+          isDark ? const Color(0xFF34D399) : const Color(0xFF10B981),
+          isDark ? const Color(0xFF052E1C) : Colors.white,
+          Icons.check_rounded,
+        ),
+      _LoanStepState.current => (
+          isDark ? const Color(0xFFFBBF24) : const Color(0xFFF59E0B),
+          isDark ? const Color(0xFF3B2400) : Colors.white,
+          Icons.schedule_rounded,
+        ),
+      _LoanStepState.failed => (
+          theme.colorScheme.error,
+          theme.colorScheme.onError,
+          Icons.close_rounded,
+        ),
+      _LoanStepState.cancelled => (
+          colors.mutedForeground.withValues(alpha: 0.55),
+          Colors.white,
+          Icons.block_rounded,
+        ),
+      _LoanStepState.upcoming => (
+          colors.muted,
+          colors.mutedForeground,
+          null,
+        ),
+    };
+
+    final labelColor = switch (state) {
+      _LoanStepState.current => colors.warningFg,
+      _LoanStepState.done => theme.colorScheme.onSurface,
+      _LoanStepState.failed =>
+        isDark ? const Color(0xFFFF9CA3) : theme.colorScheme.error,
+      _ => colors.mutedForeground,
+    };
+
+    return SizedBox(
+      width: 78,
+      child: Column(
+        children: [
+          Container(
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              color: bg,
+              shape: BoxShape.circle,
+              boxShadow: state == _LoanStepState.current
+                  ? [
+                      BoxShadow(
+                        color: bg.withValues(alpha: 0.30),
+                        spreadRadius: 3,
+                      ),
+                    ]
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: icon != null
+                ? Icon(icon, size: 12, color: fg)
+                : Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: colors.mutedForeground.withValues(alpha: 0.45),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 10,
+              fontWeight:
+                  state == _LoanStepState.current || state == _LoanStepState.done
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+              color: labelColor,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }

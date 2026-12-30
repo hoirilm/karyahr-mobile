@@ -21,6 +21,7 @@ import '../../../auth/data/models/auth_models.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../../auth/presentation/widgets/user_avatar.dart';
 import '../../../leaves/presentation/providers/leave_controller.dart';
+import '../../../profile/presentation/widgets/digital_id_card_sheet.dart';
 
 /// Shell utama KaryaHR dengan 4 tab berbeda peran (tanpa duplikasi):
 /// **Beranda** (hari ini & KPI) • **Riwayat** (absensi bulanan) •
@@ -88,38 +89,54 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       appBar: AppBar(
         title: Text(titles[_selectedIndex]),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: _selectedIndex == 3
-                ? IconButton.filledTonal(
-                    style: IconButton.styleFrom(
-                      backgroundColor: colors.muted,
-                      foregroundColor: theme.colorScheme.onSurface,
-                      minimumSize: const Size(40, 40),
-                    ),
-                    onPressed: () => context.push(AppRoutes.settings),
-                    tooltip: 'Pengaturan',
-                    icon: const Icon(Icons.settings_outlined, size: 20),
-                  )
-                : IconButton.filledTonal(
-                    style: IconButton.styleFrom(
-                      backgroundColor: colors.muted,
-                      foregroundColor: theme.colorScheme.onSurface,
-                      minimumSize: const Size(40, 40),
-                    ),
-                    onPressed: () => ref
-                        .read(themeModeProvider.notifier)
-                        .toggle(theme.brightness),
-                    tooltip:
-                        isDark ? 'Gunakan mode terang' : 'Gunakan mode gelap',
-                    icon: Icon(
-                      isDark
-                          ? Icons.light_mode_outlined
-                          : Icons.dark_mode_outlined,
-                      size: 20,
-                    ),
-                  ),
-          ),
+          if (_selectedIndex == 3) ...[
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: IconButton.filledTonal(
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.muted,
+                  foregroundColor: theme.colorScheme.onSurface,
+                  minimumSize: const Size(40, 40),
+                ),
+                onPressed: () => showDigitalIdCardSheet(context, user: user),
+                tooltip: 'Kartu ID Digital',
+                icon: const Icon(Icons.qr_code_2_rounded, size: 20),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: IconButton.filledTonal(
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.muted,
+                  foregroundColor: theme.colorScheme.onSurface,
+                  minimumSize: const Size(40, 40),
+                ),
+                onPressed: () => context.push(AppRoutes.settings),
+                tooltip: 'Pengaturan',
+                icon: const Icon(Icons.settings_outlined, size: 20),
+              ),
+            ),
+          ] else
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: IconButton.filledTonal(
+                style: IconButton.styleFrom(
+                  backgroundColor: colors.muted,
+                  foregroundColor: theme.colorScheme.onSurface,
+                  minimumSize: const Size(40, 40),
+                ),
+                onPressed: () => ref
+                    .read(themeModeProvider.notifier)
+                    .toggle(theme.brightness),
+                tooltip: isDark ? 'Gunakan mode terang' : 'Gunakan mode gelap',
+                icon: Icon(
+                  isDark
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                  size: 20,
+                ),
+              ),
+            ),
         ],
       ),
       body: IndexedStack(

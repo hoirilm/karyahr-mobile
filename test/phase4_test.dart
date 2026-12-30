@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:karyahr_mobile/app.dart';
 import 'package:karyahr_mobile/core/network/api_client.dart';
+import 'package:karyahr_mobile/core/security/biometric_gate.dart';
 import 'package:karyahr_mobile/core/storage/secure_token_storage.dart';
 import 'package:karyahr_mobile/features/approvals/data/approval_repository.dart';
 import 'package:karyahr_mobile/features/approvals/data/models/approval_models.dart';
@@ -200,6 +201,12 @@ class _FinanceApprovalRepo extends ApprovalRepository {
       );
 }
 
+class _AlwaysAllowBiometricGate extends BiometricGateService {
+  @override
+  Future<BiometricAuthStatus> authenticate({required String reason}) async =>
+      BiometricAuthStatus.authenticated;
+}
+
 class _StubPayslipRepo extends PayslipRepository {
   _StubPayslipRepo({
     required TokenStorage tokenStorage,
@@ -363,6 +370,7 @@ void main() {
           authRepositoryProvider.overrideWithValue(authRepo),
           attendanceRepositoryProvider.overrideWithValue(attendanceRepo),
           payslipRepositoryProvider.overrideWithValue(payslipRepo),
+          biometricGateProvider.overrideWithValue(_AlwaysAllowBiometricGate()),
           deviceNameProvider.overrideWithValue(() async => 'Test Device'),
         ],
         child: const KaryaHrApp(),
@@ -386,7 +394,7 @@ void main() {
     expect(find.text('Rp •••••••'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Tampilkan nominal'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.textContaining('9.000.000'), findsOneWidget);
 
     await tester.tap(find.text('Gaji Desember 2026'));
@@ -433,8 +441,10 @@ void main() {
 
     expect(find.text('Dimas Pratama (BDG)'), findsOneWidget);
     expect(find.text('Cuti (1)'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Setujui'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Tolak'), findsNothing);
 
-    await tester.tap(find.text('Setujui'));
+    await tester.drag(find.byType(Dismissible).first, const Offset(400, 0));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ya, Setujui'));
     await tester.pumpAndSettle();

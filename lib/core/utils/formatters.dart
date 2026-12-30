@@ -1,4 +1,34 @@
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+
+/// Formatter input angka Rupiah dengan pemisah ribuan titik (`1.250.000`).
+class RupiahInputFormatter extends TextInputFormatter {
+  RupiahInputFormatter();
+
+  static final NumberFormat _decimal = NumberFormat.decimalPattern('id_ID');
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) {
+      return const TextEditingValue();
+    }
+
+    final parsed = int.tryParse(digits);
+    if (parsed == null) {
+      return oldValue;
+    }
+
+    final formatted = _decimal.format(parsed);
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
+}
 
 /// Utilitas format Rupiah, tanggal, waktu, dan label berbahasa Indonesia.
 ///
@@ -56,6 +86,9 @@ abstract final class AppFormatters {
       RegExp(r'([+-])(\d{2}):(\d{2})$');
 
   static String rupiah(num amount) => _rupiah.format(amount);
+
+  static int parseRupiahDigits(String text) =>
+      int.tryParse(text.replaceAll(RegExp(r'\D'), '')) ?? 0;
 
   static String initials(String fullName) {
     final parts = fullName
