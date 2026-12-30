@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -10,17 +9,36 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/approval_timeline.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/secure_attachment_preview.dart';
 import '../../../../core/widgets/skeleton_box.dart';
+import '../../../../core/widgets/status_filter_bar.dart';
 import '../../data/models/reimbursement_models.dart';
 import '../../data/reimbursement_repository.dart';
 import '../providers/reimbursement_controller.dart';
 
-class ReimbursementsScreen extends ConsumerWidget {
+class ReimbursementsScreen extends ConsumerStatefulWidget {
   const ReimbursementsScreen({super.key});
+
+  @override
+  ConsumerState<ReimbursementsScreen> createState() =>
+      _ReimbursementsScreenState();
+}
+
+class _ReimbursementsScreenState extends ConsumerState<ReimbursementsScreen> {
+  String _statusFilter = 'all';
+
+  bool _matchesFilter(String status) {
+    return switch (_statusFilter) {
+      'pending' => status == 'pending_manager' || status == 'pending_finance',
+      'approved' => status == 'approved' || status == 'paid',
+      'rejected' => status == 'rejected',
+      'cancelled' => status == 'cancelled',
+      _ => true,
+    };
+  }
 
   Future<void> _confirmCancel(
     BuildContext context,
-    WidgetRef ref,
     ReimbursementClaimItem claim,
   ) async {
     final confirmed = await showConfirmBottomSheet(
@@ -48,7 +66,7 @@ class ReimbursementsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final overviewAsync = ref.watch(reimbursementsOverviewProvider);
     final theme = Theme.of(context);
     final colors = context.colors;
@@ -154,49 +172,121 @@ class ReimbursementsScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              if (overview.claims.isEmpty)
-                Padding(
+              if (overview.claims.isNotEmpty) ...[
+                StatusFilterBar(
+                  selected: _statusFilter,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 32,
-                        horizontal: 20,
-                      ),
-                      child: Column(
-                        children: [
-                          Icon(
-                            Icons.receipt_long_outlined,
-                            size: 36,
-                            color: colors.mutedForeground,
+                  onSelected: (v) => setState(() => _statusFilter = v),
+                  options: [
+                    (
+                      value: 'all',
+                      label: 'Semua',
+                      count: overview.claims.length,
+                    ),
+                    (
+                      value: 'pending',
+                      label: 'Menunggu',
+                      count: overview.claims
+                          .where(
+                            (e) =>
+                                e.status == 'pending_manager' ||
+                                e.status == 'pending_finance',
+                          )
+                          .length,
+                    ),
+                    (
+                      value: 'approved',
+                      label: 'Disetujui',
+                      count: overview.claims
+                          .where(
+                            (e) => e.status == 'approved' || e.status == 'paid',
+                          )
+                          .length,
+                    ),
+                    (
+                      value: 'rejected',
+                      label: 'Ditolak',
+                      count: overview.claims
+                          .where((e) => e.status == 'rejected')
+                          .length,
+                    ),
+                    (
+                      value: 'cancelled',
+                      label: 'Batal',
+                      count: overview.claims
+                          .where((e) => e.status == 'cancelled')
+                          .length,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              Builder(
+                builder: (_) {
+                  final filtered = overview.claims
+                      .where((c) => _matchesFilter(c.status))
+                      .toList();
+                  if (filtered.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 32,
+                            horizontal: 20,
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Belum ada klaim reimbursement.',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.mutedForeground,
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.receipt_long_outlined,
+                                size: 36,
+                                color: colors.mutedForeground,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                overview.claims.isEmpty
+                                    ? 'Belum ada klaim reimbursement.'
+                                    : 'Tidak ada klaim dengan status ini.',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colors.mutedForeground,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  return Column(
+                    children: filtered
+                        .map(
+                          (claim) => Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                            child: _ClaimCard(
+                              claim: claim,
+                              onViewReceipt: claim.hasReceipt
+                                  ? () => showSecureAttachmentSheet(
+                                        context,
+                                        ref,
+                                        title: 'Bukti Struk',
+                                        subtitle:
+                                            '${claim.merchant} • ${AppFormatters.rupiah(claim.amount)}',
+                                        attachmentId: claim.receiptId,
+                                        mimeType: claim.receiptMime,
+                                        fileName: claim.receiptName,
+                                      )
+                                  : null,
+                              onCancel: claim.canCancel
+                                  ? () => _confirmCancel(context, claim)
+                                  : null,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              else
-                ...overview.claims.map(
-                  (claim) => Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                    child: _ClaimCard(
-                      claim: claim,
-                      onViewReceipt: claim.hasReceipt
-                          ? () => _showReceiptPreview(context, ref, claim)
-                          : null,
-                      onCancel: claim.canCancel
-                          ? () => _confirmCancel(context, ref, claim)
-                          : null,
-                    ),
-                  ),
-                ),
+                        )
+                        .toList(),
+                  );
+                },
+              ),
             ],
           ),
         ),
@@ -272,161 +362,6 @@ class ReimbursementsScreen extends ConsumerWidget {
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.mutedForeground,
                   ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showReceiptPreview(
-    BuildContext context,
-    WidgetRef ref,
-    ReimbursementClaimItem claim,
-  ) {
-    final colors = context.colors;
-    final theme = Theme.of(context);
-
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      backgroundColor: colors.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Bukti Struk',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          '${claim.merchant} • ${AppFormatters.rupiah(claim.amount)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              if (claim.receiptId == null || !claim.isImageReceipt)
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: colors.muted,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.picture_as_pdf_outlined,
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              claim.receiptName ?? 'Dokumen PDF',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'File PDF terlampir — dapat dibuka lengkap dari portal web.',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.mutedForeground,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                FutureBuilder(
-                  future: ref
-                      .read(apiClientProvider)
-                      .getBytes('/attachments/${claim.receiptId}'),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return Container(
-                        height: 220,
-                        decoration: BoxDecoration(
-                          color: colors.muted,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        alignment: Alignment.center,
-                        child: const CircularProgressIndicator(strokeWidth: 2.4),
-                      );
-                    }
-                    if (snapshot.hasError || !snapshot.hasData) {
-                      return Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: colors.muted,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Text(
-                          snapshot.error is ApiException
-                              ? (snapshot.error! as ApiException).message
-                              : 'Gagal memuat pratinjau struk.',
-                          style: theme.textTheme.bodySmall,
-                          textAlign: TextAlign.center,
-                        ),
-                      );
-                    }
-                    return Column(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxHeight: 380),
-                            child: InteractiveViewer(
-                              maxScale: 4.0,
-                              child: Image.memory(
-                                snapshot.data!,
-                                fit: BoxFit.contain,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Cubit untuk memperbesar${claim.receiptName != null ? ' • ${claim.receiptName}' : ''}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.mutedForeground,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    );
-                  },
                 ),
             ],
           ),

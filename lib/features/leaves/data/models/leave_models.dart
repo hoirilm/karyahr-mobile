@@ -136,6 +136,9 @@ class LeaveRequestItem {
     required this.daysCount,
     required this.reason,
     this.delegateName,
+    this.attachmentId,
+    this.attachmentMime,
+    this.attachmentName,
     this.attachmentUrl,
     required this.status,
     this.managerApproverName,
@@ -153,12 +156,22 @@ class LeaveRequestItem {
   final String? delegateName;
 
   /// Temporary signed URL (TTL 15 menit) — **jangan** disimpan ke storage persisten.
+  final String? attachmentId;
+  final String? attachmentMime;
+  final String? attachmentName;
   final String? attachmentUrl;
   final String status;
   final String? managerApproverName;
   final String? expectedManagerName;
   final String? hrApproverName;
   final String? decisionNote;
+
+  bool get hasAttachment =>
+      (attachmentId != null && attachmentId!.isNotEmpty) ||
+      attachmentUrl != null;
+
+  bool get isImageAttachment =>
+      attachmentMime != null && attachmentMime!.startsWith('image/');
 
   bool get canCancel =>
       status == 'pending_manager' || status == 'pending_hr';
@@ -172,6 +185,9 @@ class LeaveRequestItem {
       daysCount: _toDouble(json['days_count']),
       reason: (json['reason'] ?? '').toString(),
       delegateName: _toNullableString(json['delegate_name']),
+      attachmentId: _toNullableString(json['attachment_id']),
+      attachmentMime: _toNullableString(json['attachment_mime']),
+      attachmentName: _toNullableString(json['attachment_name']),
       attachmentUrl: _toNullableString(json['attachment_url']),
       status: (json['status'] ?? '').toString(),
       managerApproverName: _toNullableString(json['manager_approver_name']),

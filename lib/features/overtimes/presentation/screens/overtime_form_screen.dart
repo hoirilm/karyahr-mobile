@@ -266,16 +266,13 @@ class _PickerTile extends StatelessWidget {
     final colors = context.colors;
 
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.inputBorder),
-          color: theme.brightness == Brightness.dark
-              ? AppPalette.darkBackground
-              : AppPalette.lightCard,
+          borderRadius: BorderRadius.circular(16),
+          color: colors.muted,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

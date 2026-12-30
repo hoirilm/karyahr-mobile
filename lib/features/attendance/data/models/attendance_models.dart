@@ -78,10 +78,12 @@ class AttendanceRecord {
     this.clockInAt,
     this.clockInSource,
     this.clockInDistanceM,
+    this.clockInSelfieId,
     this.clockInSelfieUrl,
     this.clockOutAt,
     this.clockOutSource,
     this.clockOutDistanceM,
+    this.clockOutSelfieId,
     this.clockOutSelfieUrl,
     this.lateMinutes = 0,
     this.earlyLeaveMinutes = 0,
@@ -99,12 +101,14 @@ class AttendanceRecord {
   final int? clockInDistanceM;
 
   /// Temporary signed URL (TTL 15 menit) — **jangan** disimpan ke storage persisten.
+  final String? clockInSelfieId;
   final String? clockInSelfieUrl;
   final String? clockOutAt;
   final String? clockOutSource;
   final int? clockOutDistanceM;
 
   /// Temporary signed URL (TTL 15 menit) — **jangan** disimpan ke storage persisten.
+  final String? clockOutSelfieId;
   final String? clockOutSelfieUrl;
   final int lateMinutes;
   final int earlyLeaveMinutes;
@@ -125,10 +129,12 @@ class AttendanceRecord {
       clockInAt: _toNullableString(json['clock_in_at']),
       clockInSource: _toNullableString(json['clock_in_source']),
       clockInDistanceM: _toInt(json['clock_in_distance_m']),
+      clockInSelfieId: _toNullableString(json['clock_in_selfie_id']),
       clockInSelfieUrl: _toNullableString(json['clock_in_selfie_url']),
       clockOutAt: _toNullableString(json['clock_out_at']),
       clockOutSource: _toNullableString(json['clock_out_source']),
       clockOutDistanceM: _toInt(json['clock_out_distance_m']),
+      clockOutSelfieId: _toNullableString(json['clock_out_selfie_id']),
       clockOutSelfieUrl: _toNullableString(json['clock_out_selfie_url']),
       lateMinutes: _toInt(json['late_minutes']) ?? 0,
       earlyLeaveMinutes: _toInt(json['early_leave_minutes']) ?? 0,

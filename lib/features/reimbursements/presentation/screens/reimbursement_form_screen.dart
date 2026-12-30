@@ -136,10 +136,32 @@ class _ReimbursementFormScreenState
       body: overviewAsync.when(
         loading: () => const SkeletonCardList(itemCount: 2),
         error: (error, _) => Center(
-          child: Text(
-            error is ApiException
-                ? error.message
-                : 'Gagal memuat kategori reimbursement.',
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.error_outline_rounded,
+                  size: 36,
+                  color: theme.colorScheme.error,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  error is ApiException
+                      ? error.message
+                      : 'Gagal memuat kategori reimbursement.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      ref.invalidate(reimbursementsOverviewProvider),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Coba Lagi'),
+                ),
+              ],
+            ),
           ),
         ),
         data: (overview) {
@@ -216,19 +238,16 @@ class _ReimbursementFormScreenState
                         ],
                         const SizedBox(height: 16),
                         InkWell(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(16),
                           onTap: _isSubmitting ? null : _pickDate,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
+                              horizontal: 14,
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: colors.inputBorder),
-                              color: theme.brightness == Brightness.dark
-                                  ? AppPalette.darkBackground
-                                  : AppPalette.lightCard,
+                              borderRadius: BorderRadius.circular(16),
+                              color: colors.muted,
                             ),
                             child: Row(
                               children: [
@@ -299,6 +318,7 @@ class _ReimbursementFormScreenState
                           controller: _amountController,
                           enabled: !_isSubmitting,
                           keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() {}),
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
                             RupiahInputFormatter(),
@@ -314,6 +334,44 @@ class _ReimbursementFormScreenState
                               return 'Nominal minimal Rp1.000.';
                             }
                             return null;
+                          },
+                        ),
+                        Builder(
+                          builder: (_) {
+                            final entered = AppFormatters.parseRupiahDigits(
+                              _amountController.text,
+                            );
+                            final overMonthly =
+                                category.monthlyRemaining != null &&
+                                    entered > category.monthlyRemaining!;
+                            final overAnnual =
+                                category.annualRemaining != null &&
+                                    entered > category.annualRemaining!;
+                            if (entered <= 0 || (!overMonthly && !overAnnual)) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.warningBg,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  overMonthly
+                                      ? 'Nominal melebihi sisa plafon bulan ini (${AppFormatters.rupiah(category.monthlyRemaining!)}). Klaim tetap dapat dikirim namun berisiko ditolak Finance.'
+                                      : 'Nominal melebihi sisa plafon tahun ini (${AppFormatters.rupiah(category.annualRemaining!)}).',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.warningFg,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            );
                           },
                         ),
                         const SizedBox(height: 16),

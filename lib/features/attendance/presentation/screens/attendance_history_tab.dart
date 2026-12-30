@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/secure_attachment_preview.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../../data/models/attendance_models.dart';
 import '../providers/attendance_controller.dart';
@@ -301,6 +302,44 @@ class _AttendanceHistoryTabState extends ConsumerState<AttendanceHistoryTab> {
                 value:
                     'Masuk: ${record.clockInSelfieUrl != null ? 'Ada' : '-'} • Pulang: ${record.clockOutSelfieUrl != null ? 'Ada' : '-'}',
               ),
+              if (record.clockInSelfieId != null ||
+                  record.clockOutSelfieId != null) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (record.clockInSelfieId != null)
+                      ActionChip(
+                        avatar: const Icon(Icons.camera_front_rounded, size: 16),
+                        label: const Text('Lihat Selfie Masuk'),
+                        onPressed: () => showSecureAttachmentSheet(
+                          context,
+                          ref,
+                          title: 'Selfie Clock-In',
+                          subtitle:
+                              '${AppFormatters.dateShortWithDay(record.workDate)} • ${AppFormatters.isoClockTime(record.clockInAt)} $tzAbbr',
+                          attachmentId: record.clockInSelfieId,
+                          mimeType: 'image/jpeg',
+                        ),
+                      ),
+                    if (record.clockOutSelfieId != null)
+                      ActionChip(
+                        avatar: const Icon(Icons.camera_front_rounded, size: 16),
+                        label: const Text('Lihat Selfie Pulang'),
+                        onPressed: () => showSecureAttachmentSheet(
+                          context,
+                          ref,
+                          title: 'Selfie Clock-Out',
+                          subtitle:
+                              '${AppFormatters.dateShortWithDay(record.workDate)} • ${AppFormatters.isoClockTime(record.clockOutAt)} $tzAbbr',
+                          attachmentId: record.clockOutSelfieId,
+                          mimeType: 'image/jpeg',
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               if (record.notes != null && record.notes!.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Container(

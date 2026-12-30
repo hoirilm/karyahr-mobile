@@ -10,16 +10,33 @@ import '../../../../core/widgets/approval_timeline.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
 import '../../../../core/widgets/skeleton_box.dart';
+import '../../../../core/widgets/status_filter_bar.dart';
 import '../../data/models/overtime_models.dart';
 import '../../data/overtime_repository.dart';
 import '../providers/overtime_controller.dart';
 
-class OvertimesScreen extends ConsumerWidget {
+class OvertimesScreen extends ConsumerStatefulWidget {
   const OvertimesScreen({super.key});
+
+  @override
+  ConsumerState<OvertimesScreen> createState() => _OvertimesScreenState();
+}
+
+class _OvertimesScreenState extends ConsumerState<OvertimesScreen> {
+  String _statusFilter = 'all';
+
+  bool _matchesFilter(String status) {
+    return switch (_statusFilter) {
+      'pending' => status == 'pending_manager' || status == 'pending_hr',
+      'approved' => status == 'approved',
+      'rejected' => status == 'rejected',
+      'cancelled' => status == 'cancelled',
+      _ => true,
+    };
+  }
 
   Future<void> _confirmCancel(
     BuildContext context,
-    WidgetRef ref,
     OvertimeRequestItem item,
   ) async {
     final confirmed = await showConfirmBottomSheet(
@@ -46,7 +63,7 @@ class OvertimesScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final listAsync = ref.watch(overtimesListProvider);
     final theme = Theme.of(context);
     final colors = context.colors;
@@ -175,121 +192,176 @@ class OvertimesScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                if (items.isEmpty)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 32,
-                        horizontal: 20,
+                if (items.isNotEmpty) ...[
+                  StatusFilterBar(
+                    selected: _statusFilter,
+                    onSelected: (v) => setState(() => _statusFilter = v),
+                    options: [
+                      (value: 'all', label: 'Semua', count: items.length),
+                      (
+                        value: 'pending',
+                        label: 'Menunggu',
+                        count: pendingCount,
                       ),
-                      child: Column(
-                        children: [
-                          Icon(
-                            Icons.more_time_rounded,
-                            size: 36,
-                            color: colors.mutedForeground,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Belum ada pengajuan lembur.',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.mutedForeground,
-                            ),
-                          ),
-                        ],
+                      (
+                        value: 'approved',
+                        label: 'Disetujui',
+                        count: items.where((e) => e.status == 'approved').length,
                       ),
-                    ),
-                  )
-                else
-                  ...items.map(
-                    (item) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Card(
+                      (
+                        value: 'rejected',
+                        label: 'Ditolak',
+                        count: items.where((e) => e.status == 'rejected').length,
+                      ),
+                      (
+                        value: 'cancelled',
+                        label: 'Batal',
+                        count: items
+                            .where((e) => e.status == 'cancelled')
+                            .length,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Builder(
+                  builder: (_) {
+                    final filtered = items
+                        .where((e) => _matchesFilter(e.status))
+                        .toList();
+                    if (filtered.isEmpty) {
+                      return Card(
                         child: Padding(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 32,
+                            horizontal: 20,
+                          ),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      AppFormatters.dateShortWithDay(
-                                        item.workDate,
-                                      ),
-                                      style:
-                                          theme.textTheme.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  RequestStatusBadge(status: item.status),
-                                ],
+                              Icon(
+                                Icons.more_time_rounded,
+                                size: 36,
+                                color: colors.mutedForeground,
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 8),
                               Text(
-                                '${item.startTime} – ${item.endTime} • ${AppFormatters.durationMinutes(item.durationMinutes)}',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                item.reason,
-                                style: theme.textTheme.bodySmall?.copyWith(
+                                items.isEmpty
+                                    ? 'Belum ada pengajuan lembur.'
+                                    : 'Tidak ada lembur dengan status ini.',
+                                style: theme.textTheme.bodyMedium?.copyWith(
                                   color: colors.mutedForeground,
                                 ),
+                                textAlign: TextAlign.center,
                               ),
-                              if (item.decisionNote != null) ...[
-                                const SizedBox(height: 8),
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: colors.muted,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    'Catatan: ${item.decisionNote}',
-                                    style: theme.textTheme.labelSmall,
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 12),
-                              ApprovalTimeline(
-                                status: item.status,
-                                finalStageLabel: 'HR',
-                                expectedManagerName: item.expectedManagerName,
-                                managerApproverName: item.managerApproverName,
-                                finalApproverName: item.hrApproverName,
-                              ),
-                              if (item.canCancel) ...[
-                                const SizedBox(height: 6),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: TextButton.icon(
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: theme.colorScheme.error,
-                                    ),
-                                    onPressed: () =>
-                                        _confirmCancel(context, ref, item),
-                                    icon: const Icon(
-                                      Icons.cancel_outlined,
-                                      size: 18,
-                                    ),
-                                    label: const Text('Batalkan'),
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
                         ),
-                      ),
-                    ),
-                  ),
+                      );
+                    }
+                    return Column(
+                      children: filtered
+                          .map(
+                            (item) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              AppFormatters.dateShortWithDay(
+                                                item.workDate,
+                                              ),
+                                              style: theme.textTheme.titleSmall
+                                                  ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                          RequestStatusBadge(
+                                            status: item.status,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        '${item.startTime} – ${item.endTime} • ${AppFormatters.durationMinutes(item.durationMinutes)}',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        item.reason,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                          color: colors.mutedForeground,
+                                        ),
+                                      ),
+                                      if (item.decisionNote != null) ...[
+                                        const SizedBox(height: 8),
+                                        Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.all(10),
+                                          decoration: BoxDecoration(
+                                            color: colors.muted,
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            'Catatan: ${item.decisionNote}',
+                                            style: theme.textTheme.labelSmall,
+                                          ),
+                                        ),
+                                      ],
+                                      const SizedBox(height: 12),
+                                      ApprovalTimeline(
+                                        status: item.status,
+                                        finalStageLabel: 'HR',
+                                        expectedManagerName:
+                                            item.expectedManagerName,
+                                        managerApproverName:
+                                            item.managerApproverName,
+                                        finalApproverName: item.hrApproverName,
+                                      ),
+                                      if (item.canCancel) ...[
+                                        const SizedBox(height: 6),
+                                        Align(
+                                          alignment: Alignment.centerRight,
+                                          child: TextButton.icon(
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  theme.colorScheme.error,
+                                            ),
+                                            onPressed: () =>
+                                                _confirmCancel(context, item),
+                                            icon: const Icon(
+                                              Icons.cancel_outlined,
+                                              size: 18,
+                                            ),
+                                            label: const Text('Batalkan'),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    );
+                  },
+                ),
               ],
             ),
           );

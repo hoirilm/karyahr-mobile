@@ -9,17 +9,35 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/approval_timeline.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/secure_attachment_preview.dart';
 import '../../../../core/widgets/skeleton_box.dart';
+import '../../../../core/widgets/status_filter_bar.dart';
 import '../../data/leave_repository.dart';
 import '../../data/models/leave_models.dart';
 import '../providers/leave_controller.dart';
 
-class LeavesScreen extends ConsumerWidget {
+class LeavesScreen extends ConsumerStatefulWidget {
   const LeavesScreen({super.key});
+
+  @override
+  ConsumerState<LeavesScreen> createState() => _LeavesScreenState();
+}
+
+class _LeavesScreenState extends ConsumerState<LeavesScreen> {
+  String _statusFilter = 'all';
+
+  bool _matchesFilter(String status) {
+    return switch (_statusFilter) {
+      'pending' => status == 'pending_manager' || status == 'pending_hr',
+      'approved' => status == 'approved',
+      'rejected' => status == 'rejected',
+      'cancelled' => status == 'cancelled',
+      _ => true,
+    };
+  }
 
   Future<void> _confirmCancel(
     BuildContext context,
-    WidgetRef ref,
     LeaveRequestItem item,
   ) async {
     final confirmed = await showConfirmBottomSheet(
@@ -45,7 +63,7 @@ class LeavesScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final overviewAsync = ref.watch(leavesOverviewProvider);
     final theme = Theme.of(context);
     final colors = context.colors;
@@ -107,43 +125,115 @@ class LeavesScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              if (overview.requests.isEmpty)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 32,
-                      horizontal: 20,
+              if (overview.requests.isNotEmpty) ...[
+                StatusFilterBar(
+                  selected: _statusFilter,
+                  onSelected: (v) => setState(() => _statusFilter = v),
+                  options: [
+                    (
+                      value: 'all',
+                      label: 'Semua',
+                      count: overview.requests.length,
                     ),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.event_note_outlined,
-                          size: 36,
-                          color: colors.mutedForeground,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Belum ada pengajuan cuti atau izin.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                      ],
+                    (
+                      value: 'pending',
+                      label: 'Menunggu',
+                      count: overview.requests
+                          .where(
+                            (e) =>
+                                e.status == 'pending_manager' ||
+                                e.status == 'pending_hr',
+                          )
+                          .length,
                     ),
-                  ),
-                )
-              else
-                ...overview.requests.map(
-                  (item) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _LeaveRequestCard(
-                      item: item,
-                      onCancel: item.canCancel
-                          ? () => _confirmCancel(context, ref, item)
-                          : null,
+                    (
+                      value: 'approved',
+                      label: 'Disetujui',
+                      count: overview.requests
+                          .where((e) => e.status == 'approved')
+                          .length,
                     ),
-                  ),
+                    (
+                      value: 'rejected',
+                      label: 'Ditolak',
+                      count: overview.requests
+                          .where((e) => e.status == 'rejected')
+                          .length,
+                    ),
+                    (
+                      value: 'cancelled',
+                      label: 'Batal',
+                      count: overview.requests
+                          .where((e) => e.status == 'cancelled')
+                          .length,
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 12),
+              ],
+              Builder(
+                builder: (_) {
+                  final filtered = overview.requests
+                      .where((e) => _matchesFilter(e.status))
+                      .toList();
+                  if (filtered.isEmpty) {
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 32,
+                          horizontal: 20,
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.event_note_outlined,
+                              size: 36,
+                              color: colors.mutedForeground,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              overview.requests.isEmpty
+                                  ? 'Belum ada pengajuan cuti atau izin.'
+                                  : 'Tidak ada pengajuan dengan status ini.',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.mutedForeground,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+                  return Column(
+                    children: filtered
+                        .map(
+                          (item) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _LeaveRequestCard(
+                              item: item,
+                              onViewAttachment: item.hasAttachment
+                                  ? () => showSecureAttachmentSheet(
+                                        context,
+                                        ref,
+                                        title: 'Lampiran Cuti / Izin',
+                                        subtitle:
+                                            '${item.leaveTypeName} • ${AppFormatters.dateShortWithDay(item.startDate)}',
+                                        attachmentId: item.attachmentId,
+                                        mimeType: item.attachmentMime,
+                                        fileName: item.attachmentName,
+                                      )
+                                  : null,
+                              onCancel: item.canCancel
+                                  ? () => _confirmCancel(context, item)
+                                  : null,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  );
+                },
+              ),
             ],
           ),
         ),
@@ -235,10 +325,12 @@ class _BalanceCard extends StatelessWidget {
 class _LeaveRequestCard extends StatelessWidget {
   const _LeaveRequestCard({
     required this.item,
+    this.onViewAttachment,
     this.onCancel,
   });
 
   final LeaveRequestItem item;
+  final VoidCallback? onViewAttachment;
   final VoidCallback? onCancel;
 
   @override
@@ -292,24 +384,49 @@ class _LeaveRequestCard extends StatelessWidget {
                 ),
               ),
             ],
-            if (item.attachmentUrl != null) ...[
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Icon(
-                    Icons.attach_file_rounded,
-                    size: 14,
-                    color: theme.colorScheme.primary,
+            if (item.hasAttachment) ...[
+              const SizedBox(height: 8),
+              InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: onViewAttachment,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Lampiran terunggah',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  decoration: BoxDecoration(
+                    color: colors.accent,
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        item.isImageAttachment
+                            ? Icons.attach_file_rounded
+                            : Icons.picture_as_pdf_outlined,
+                        size: 14,
+                        color: colors.accentForeground,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        item.isImageAttachment
+                            ? 'Lihat lampiran'
+                            : 'Lampiran PDF',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.accentForeground,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 14,
+                        color: colors.accentForeground,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ],
             if (item.decisionNote != null) ...[

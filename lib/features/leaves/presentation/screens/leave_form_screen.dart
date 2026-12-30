@@ -138,8 +138,31 @@ class _LeaveFormScreenState extends ConsumerState<LeaveFormScreen> {
       body: overviewAsync.when(
         loading: () => const SkeletonCardList(itemCount: 2),
         error: (error, _) => Center(
-          child: Text(
-            error is ApiException ? error.message : 'Gagal memuat jenis cuti.',
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.error_outline_rounded,
+                  size: 36,
+                  color: theme.colorScheme.error,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  error is ApiException
+                      ? error.message
+                      : 'Gagal memuat jenis cuti.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: () => ref.invalidate(leavesOverviewProvider),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Coba Lagi'),
+                ),
+              ],
+            ),
           ),
         ),
         data: (overview) {
@@ -228,6 +251,39 @@ class _LeaveFormScreenState extends ConsumerState<LeaveFormScreen> {
                               ),
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 10),
+                        Builder(
+                          builder: (_) {
+                            final start = DateTime(
+                              _startDate.year,
+                              _startDate.month,
+                              _startDate.day,
+                            );
+                            final end = DateTime(
+                              _endDate.year,
+                              _endDate.month,
+                              _endDate.day,
+                            );
+                            final totalDays = end.difference(start).inDays + 1;
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.infoBg,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                'Estimasi rentang: $totalDays hari (hari kerja dihitung otomatis oleh server)',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.infoFg,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            );
+                          },
                         ),
                         if (overview.delegates.isNotEmpty) ...[
                           const SizedBox(height: 16),
@@ -363,16 +419,13 @@ class _DateFieldTile extends StatelessWidget {
     final colors = context.colors;
 
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.inputBorder),
-          color: theme.brightness == Brightness.dark
-              ? AppPalette.darkBackground
-              : AppPalette.lightCard,
+          borderRadius: BorderRadius.circular(16),
+          color: colors.muted,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

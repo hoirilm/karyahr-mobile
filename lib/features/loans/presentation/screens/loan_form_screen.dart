@@ -164,7 +164,32 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [1, 3, 6, 12, 24, 36].map((months) {
+                        final selected = _tenorMonths == months;
+                        return ChoiceChip(
+                          label: Text('$months bln'),
+                          selected: selected,
+                          showCheckmark: false,
+                          selectedColor: theme.colorScheme.primary,
+                          labelStyle: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: selected
+                                ? theme.colorScheme.onPrimary
+                                : theme.colorScheme.onSurface,
+                          ),
+                          shape: const StadiumBorder(),
+                          onSelected: _isSubmitting
+                              ? null
+                              : (_) => setState(() => _tenorMonths = months),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 10),
                     DropdownButtonFormField<int>(
+                      key: ValueKey(_tenorMonths),
                       initialValue: _tenorMonths,
                       items: List.generate(
                         36,
@@ -207,8 +232,8 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        border: Border.all(color: colors.inputBorder),
-                        borderRadius: BorderRadius.circular(12),
+                        color: colors.muted,
+                        borderRadius: BorderRadius.circular(16),
                       ),
                       child: Row(
                         children: [
