@@ -431,11 +431,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.tap(find.text('Layanan'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-
-    await tester.tap(find.text('Persetujuan Tim').last);
+    await tester.tap(find.text('Persetujuan Tim'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
@@ -477,7 +473,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    // Badge count 1 tampil di navigasi Layanan & banner Persetujuan Tim.
+    // Badge count 1 tampil di navigasi Beranda & banner Persetujuan Tim.
     expect(find.text('1'), findsWidgets);
 
     await tester.tap(find.text('Profil'));
@@ -485,10 +481,10 @@ void main() {
     expect(find.text('Finance'), findsOneWidget);
     expect(find.text('Employee'), findsOneWidget);
 
-    await tester.tap(find.text('Layanan'));
+    await tester.tap(find.text('Beranda'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('Persetujuan Tim').last);
+    await tester.tap(find.text('Persetujuan Tim'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 

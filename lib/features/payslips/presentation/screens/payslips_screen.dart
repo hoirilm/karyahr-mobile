@@ -7,6 +7,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/security/biometric_gate.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/request_status_badge.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../providers/payslip_controller.dart';
@@ -95,13 +96,13 @@ class PayslipsScreen extends ConsumerWidget {
             ),
           ),
         ),
-        data: (items) => RefreshIndicator(
+        data: (items) => AppRefreshIndicator(
           onRefresh: () async {
             ref.invalidate(payslipsListProvider);
             await ref.read(payslipsListProvider.future);
           },
           child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
+            physics: appRefreshPhysics,
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
             children: [
               Container(

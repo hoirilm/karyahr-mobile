@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/secure_attachment_preview.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../../data/models/attendance_models.dart';
@@ -34,13 +35,13 @@ class _AttendanceHistoryTabState extends ConsumerState<AttendanceHistoryTab> {
     final theme = Theme.of(context);
     final colors = context.colors;
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () async {
         ref.invalidate(attendanceHistoryProvider(month));
         await ref.read(attendanceHistoryProvider(month).future);
       },
       child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: appRefreshPhysics,
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 114),
         children: [
           Card(

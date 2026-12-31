@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/security/app_lock_controller.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
@@ -24,6 +25,41 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _isLoggingOut = false;
+  bool _isTogglingLock = false;
+
+  Future<void> _toggleAppLock(bool nextValue) async {
+    if (_isTogglingLock) return;
+    setState(() => _isTogglingLock = true);
+    try {
+      final result = await ref
+          .read(appLockControllerProvider.notifier)
+          .setEnabled(nextValue);
+      if (!mounted) return;
+      if (result == AppLockToggleResult.unavailable) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Perangkat belum mendukung biometrik atau kunci layar.',
+            ),
+          ),
+        );
+      } else if (result == AppLockToggleResult.updated) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              nextValue
+                  ? 'Kunci Aplikasi diaktifkan.'
+                  : 'Kunci Aplikasi dinonaktifkan.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isTogglingLock = false);
+      }
+    }
+  }
 
   String _themeLabel(ThemeMode mode) {
     return switch (mode) {
@@ -136,6 +172,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final themeMode = ref.watch(themeModeProvider);
+    final appLock = ref.watch(appLockControllerProvider);
     final destructiveColor =
         isDark ? const Color(0xFFFF8F96) : theme.colorScheme.error;
 
@@ -172,6 +209,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _GroupedCard(
             children: [
               _SettingsRow(
+                icon: Icons.fingerprint_rounded,
+                label: 'Kunci Aplikasi',
+                trailingWidget: Switch.adaptive(
+                  value: appLock.enabled,
+                  onChanged: _isTogglingLock ? null : _toggleAppLock,
+                ),
+                onTap:
+                    _isTogglingLock ? null : () => _toggleAppLock(!appLock.enabled),
+              ),
+              const _IndentedDivider(),
+              _SettingsRow(
                 icon: Icons.lock_outline_rounded,
                 label: 'Ganti Kata Sandi',
                 showChevron: true,
@@ -189,7 +237,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ],
           ),
           const _SectionFooter(
-            'Mengakhiri semua sesi akan mencabut token login pada perangkat lain.',
+            'Kunci Aplikasi melindungi akses setelah jeda 30 detik. Mengakhiri semua sesi mencabut token login di perangkat lain.',
           ),
           const SizedBox(height: 22),
           const _SectionHeader('TENTANG'),
@@ -349,6 +397,7 @@ class _SettingsRow extends StatelessWidget {
     required this.icon,
     required this.label,
     this.trailingText,
+    this.trailingWidget,
     this.showChevron = false,
     this.onTap,
   });
@@ -356,6 +405,7 @@ class _SettingsRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String? trailingText;
+  final Widget? trailingWidget;
   final bool showChevron;
   final VoidCallback? onTap;
 
@@ -391,7 +441,12 @@ class _SettingsRow extends StatelessWidget {
                   ),
                 ),
               ),
-              if (trailingText != null)
+              if (trailingWidget != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: trailingWidget!,
+                )
+              else if (trailingText != null)
                 Padding(
                   padding: const EdgeInsets.only(left: 10),
                   child: ConstrainedBox(

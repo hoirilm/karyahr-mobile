@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/storage/app_preferences.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../providers/auth_controller.dart';
@@ -35,6 +37,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(_restoreLastEmail);
+  }
+
+  Future<void> _restoreLastEmail() async {
+    final savedEmail = await ref.read(appPreferencesProvider).readLastEmail();
+    if (!mounted || savedEmail == null) return;
+    if (_emailController.text.trim().isEmpty) {
+      _emailController.text = savedEmail;
+    }
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
@@ -56,11 +72,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     ref.read(authControllerProvider.notifier).clearNotice();
     setState(() => _isSubmitting = true);
 
+    final email = _emailController.text.trim();
     try {
       await ref.read(authControllerProvider.notifier).login(
-            email: _emailController.text.trim(),
+            email: email,
             password: _passwordController.text,
           );
+      TextInput.finishAutofillContext(shouldSave: true);
+      await ref.read(appPreferencesProvider).writeLastEmail(email);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {

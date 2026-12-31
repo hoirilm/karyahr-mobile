@@ -6,6 +6,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/approval_timeline.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
@@ -105,13 +106,13 @@ class _LeavesScreenState extends ConsumerState<LeavesScreen> {
             ),
           ),
         ),
-        data: (overview) => RefreshIndicator(
+        data: (overview) => AppRefreshIndicator(
           onRefresh: () async {
             ref.invalidate(leavesOverviewProvider);
             await ref.read(leavesOverviewProvider.future);
           },
           child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
+            physics: appRefreshPhysics,
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
               if (overview.balance != null) ...[

@@ -6,6 +6,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/approval_timeline.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
@@ -109,13 +110,13 @@ class _ReimbursementsScreenState extends ConsumerState<ReimbursementsScreen> {
             ),
           ),
         ),
-        data: (overview) => RefreshIndicator(
+        data: (overview) => AppRefreshIndicator(
           onRefresh: () async {
             ref.invalidate(reimbursementsOverviewProvider);
             await ref.read(reimbursementsOverviewProvider.future);
           },
           child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
+            physics: appRefreshPhysics,
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 96),
             children: [
               if (overview.categories.isNotEmpty) ...[

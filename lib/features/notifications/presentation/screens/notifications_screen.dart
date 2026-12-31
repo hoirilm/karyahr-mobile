@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../approvals/presentation/providers/approval_controller.dart';
 import '../../../attendance/presentation/providers/attendance_controller.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
@@ -246,7 +247,7 @@ class NotificationsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Notifikasi')),
-      body: RefreshIndicator(
+      body: AppRefreshIndicator(
         onRefresh: () async {
           final user = ref.read(authControllerProvider).user;
           if (user?.employee != null) {
@@ -262,7 +263,7 @@ class NotificationsScreen extends ConsumerWidget {
         },
         child: items.isEmpty
             ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
+                physics: appRefreshPhysics,
                 padding: const EdgeInsets.all(24),
                 children: [
                   const SizedBox(height: 60),
@@ -282,7 +283,7 @@ class NotificationsScreen extends ConsumerWidget {
                 ],
               )
             : ListView.separated(
-                physics: const AlwaysScrollableScrollPhysics(),
+                physics: appRefreshPhysics,
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                 itemCount: items.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/approval_timeline.dart';
 import '../../../../core/widgets/request_status_badge.dart';
 import '../../../../core/widgets/skeleton_box.dart';
@@ -190,18 +191,20 @@ class ApprovalsScreen extends ConsumerWidget {
     required bool manageReimbursements,
     required ApprovalsQueue? queue,
   }) {
-    if (!manageAttendance && !manageReimbursements) {
+    if ((!manageAttendance && !manageReimbursements) ||
+        queue == null ||
+        queue.isEmpty) {
       return _ApprovalTabKind.values;
     }
 
     final tabs = <_ApprovalTabKind>[];
-    if (manageAttendance || (queue?.leaves.isNotEmpty ?? false)) {
+    if (manageAttendance || queue.leaves.isNotEmpty) {
       tabs.add(_ApprovalTabKind.leaves);
     }
-    if (manageAttendance || (queue?.overtimes.isNotEmpty ?? false)) {
+    if (manageAttendance || queue.overtimes.isNotEmpty) {
       tabs.add(_ApprovalTabKind.overtimes);
     }
-    if (manageReimbursements || (queue?.reimbursements.isNotEmpty ?? false)) {
+    if (manageReimbursements || queue.reimbursements.isNotEmpty) {
       tabs.add(_ApprovalTabKind.reimbursements);
     }
     return tabs.isEmpty ? _ApprovalTabKind.values : tabs;
@@ -1733,11 +1736,11 @@ class _QueueList<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: onRefresh,
       child: items.isEmpty
           ? ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
+              physics: appRefreshPhysics,
               padding: const EdgeInsets.all(24),
               children: [
                 const SizedBox(height: 48),
@@ -1757,7 +1760,7 @@ class _QueueList<T> extends StatelessWidget {
               ],
             )
           : ListView.separated(
-              physics: const AlwaysScrollableScrollPhysics(),
+              physics: appRefreshPhysics,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               itemCount: items.length + 1,
               separatorBuilder: (_, index) =>
@@ -1789,7 +1792,7 @@ class _QueueList<T> extends StatelessWidget {
   }
 }
 
-class _ApprovalCard extends StatelessWidget {
+class _ApprovalCard extends StatefulWidget {
   const _ApprovalCard({
     required this.dismissKey,
     required this.employeeName,
@@ -1819,151 +1822,271 @@ class _ApprovalCard extends StatelessWidget {
   final VoidCallback onReject;
 
   @override
+  State<_ApprovalCard> createState() => _ApprovalCardState();
+}
+
+class _ApprovalCardState extends State<_ApprovalCard> {
+  static const double _threshold = 0.28;
+  static const double _radius = 24;
+
+  DismissDirection _dragDirection = DismissDirection.none;
+  double _dragProgress = 0.0;
+  bool _thresholdReached = false;
+
+  void _handleUpdate(DismissUpdateDetails details) {
+    final nextProgress = details.progress.clamp(0.0, 1.0);
+    final nextDirection =
+        nextProgress > 0.001 ? details.direction : DismissDirection.none;
+    final crossed = details.reached;
+
+    if (crossed && !_thresholdReached) {
+      HapticFeedback.selectionClick();
+    }
+
+    if (nextDirection == _dragDirection &&
+        (nextProgress - _dragProgress).abs() < 0.002 &&
+        crossed == _thresholdReached) {
+      return;
+    }
+
+    setState(() {
+      _dragDirection = nextDirection;
+      _dragProgress = nextProgress;
+      _thresholdReached = crossed;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
+    final isDark = theme.brightness == Brightness.dark;
     final header = [
-      employeeName,
-      if (branchCode != null) '($branchCode)',
+      widget.employeeName,
+      if (widget.branchCode != null) '(${widget.branchCode})',
     ].join(' ');
 
-    return Dismissible(
-      key: dismissKey,
-      direction: DismissDirection.horizontal,
-      confirmDismiss: (direction) async {
-        if (direction == DismissDirection.startToEnd) {
-          onApprove();
-        } else {
-          onReject();
-        }
-        return false;
-      },
-      background: Container(
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        decoration: BoxDecoration(
-          color: colors.successBg,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Row(
+    final isApprove = _dragDirection == DismissDirection.startToEnd;
+    final isReject = _dragDirection == DismissDirection.endToStart;
+    final eased = Curves.easeOut.transform(
+      (_dragProgress / _threshold).clamp(0.0, 1.0),
+    );
+    final errorFg = isDark ? const Color(0xFFFF9CA3) : theme.colorScheme.error;
+    final errorBg =
+        theme.colorScheme.error.withValues(alpha: isDark ? 0.24 : 0.14);
+
+    final bgColor = isApprove
+        ? colors.successBg.withValues(alpha: eased)
+        : isReject
+            ? errorBg.withValues(alpha: errorBg.a * eased)
+            : Colors.transparent;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(_radius),
+        boxShadow: isDark
+            ? const []
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(_radius),
+        child: Stack(
           children: [
-            Icon(Icons.check_circle_rounded, color: colors.successFg),
-            const SizedBox(width: 8),
-            Text(
-              'Setujui',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colors.successFg,
-                fontWeight: FontWeight.w800,
+            Positioned.fill(
+              child: ColoredBox(
+                color: bgColor,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  child: Row(
+                    mainAxisAlignment: isReject
+                        ? MainAxisAlignment.end
+                        : MainAxisAlignment.start,
+                    children: [
+                      if (isApprove)
+                        Opacity(
+                          opacity: eased,
+                          child: AnimatedScale(
+                            duration: const Duration(milliseconds: 140),
+                            scale: _thresholdReached
+                                ? 1.06
+                                : 0.86 + (0.14 * eased),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  color: colors.successFg,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Setujui',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: colors.successFg,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else if (isReject)
+                        Opacity(
+                          opacity: eased,
+                          child: AnimatedScale(
+                            duration: const Duration(milliseconds: 140),
+                            scale: _thresholdReached
+                                ? 1.06
+                                : 0.86 + (0.14 * eased),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Tolak',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: errorFg,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Icon(
+                                  Icons.cancel_rounded,
+                                  color: errorFg,
+                                  size: 22,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ],
-        ),
-      ),
-      secondaryBackground: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.error.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Text(
-              'Tolak',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.error,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(Icons.cancel_rounded, color: theme.colorScheme.error),
-          ],
-        ),
-      ),
-      child: Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: onInspect,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
+            Dismissible(
+              key: widget.dismissKey,
+              direction: DismissDirection.horizontal,
+              dismissThresholds: const {
+                DismissDirection.startToEnd: _threshold,
+                DismissDirection.endToStart: _threshold,
+              },
+              movementDuration: const Duration(milliseconds: 220),
+              onUpdate: _handleUpdate,
+              confirmDismiss: (direction) async {
+                if (direction == DismissDirection.startToEnd) {
+                  widget.onApprove();
+                } else {
+                  widget.onReject();
+                }
+                return false;
+              },
+              background: const SizedBox.shrink(),
+              secondaryBackground: const SizedBox.shrink(),
+              child: Card(
+                elevation: 0,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(_radius),
+                  side: isDark
+                      ? BorderSide(
+                          color: colors.border.withValues(alpha: 0.42),
+                          width: 0.75,
+                        )
+                      : BorderSide.none,
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(_radius),
+                  onTap: widget.onInspect,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    header,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  if (widget.employeeNip != null)
+                                    Text(
+                                      widget.employeeNip!,
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                        color: colors.mutedForeground,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            RequestStatusBadge(status: widget.status),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
                         Text(
-                          header,
-                          style: theme.textTheme.titleSmall?.copyWith(
+                          widget.title,
+                          style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
-                        if (employeeNip != null)
-                          Text(
-                            employeeNip!,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.mutedForeground,
-                            ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.subtitle,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.mutedForeground,
                           ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(widget.reason, style: theme.textTheme.bodySmall),
+                        if (widget.verificationChips.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: widget.verificationChips,
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Text(
+                              'Ketuk untuk verifikasi data',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 16,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  RequestStatusBadge(status: status),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.mutedForeground,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(reason, style: theme.textTheme.bodySmall),
-              if (verificationChips.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: verificationChips,
-                ),
-              ],
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Text(
-                    'Ketuk untuk verifikasi data',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 16,
-                    color: theme.colorScheme.primary,
-                  ),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ),
       ),
     );
   }

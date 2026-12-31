@@ -39,22 +39,25 @@ class FloatingPillNavBar extends StatelessWidget {
     final colors = context.colors;
     final isDark = theme.brightness == Brightness.dark;
 
-    final surfaceColor = isDark
-        ? AppPalette.darkPopover.withValues(alpha: 0.84)
-        : Colors.white.withValues(alpha: 0.86);
+    final surfaceBase = isDark
+        ? const Color(0xFF0E141C)
+        : const Color(0xFFDFE7F0);
+
+    final surfaceColor = surfaceBase.withValues(alpha: isDark ? 0.90 : 0.92);
 
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.12)
-        : Colors.black.withValues(alpha: 0.06);
+        ? Colors.white.withValues(alpha: 0.14)
+        : AppPalette.lightForeground.withValues(alpha: 0.10);
 
     final activePillColor = isDark
-        ? theme.colorScheme.primary.withValues(alpha: 0.20)
-        : colors.accent;
+        ? theme.colorScheme.primary.withValues(alpha: 0.22)
+        : const Color(0xFFBCE8E0);
 
     final activeFg =
         isDark ? theme.colorScheme.primary : colors.accentForeground;
 
-    final inactiveFg = colors.mutedForeground;
+    final inactiveFg =
+        isDark ? colors.mutedForeground : const Color(0xFF43505C);
 
     return SafeArea(
       top: false,
@@ -64,13 +67,15 @@ class FloatingPillNavBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.12),
-              blurRadius: 28,
+              color: (isDark ? Colors.black : AppPalette.lightForeground)
+                  .withValues(alpha: isDark ? 0.50 : 0.18),
+              blurRadius: 30,
               spreadRadius: -4,
               offset: const Offset(0, 12),
             ),
             BoxShadow(
-              color: theme.colorScheme.primary.withValues(alpha: isDark ? 0.08 : 0.06),
+              color: theme.colorScheme.primary
+                  .withValues(alpha: isDark ? 0.10 : 0.08),
               blurRadius: 14,
               offset: const Offset(0, 4),
             ),
@@ -151,9 +156,7 @@ class FloatingPillNavBar extends StatelessWidget {
                                               borderRadius:
                                                   BorderRadius.circular(999),
                                               border: Border.all(
-                                                color: isDark
-                                                    ? AppPalette.darkPopover
-                                                    : Colors.white,
+                                                color: surfaceBase,
                                                 width: 1.5,
                                               ),
                                             ),

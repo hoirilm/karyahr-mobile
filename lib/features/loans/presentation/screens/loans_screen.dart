@@ -6,6 +6,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
 import '../../../../core/widgets/skeleton_box.dart';
@@ -180,13 +181,13 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
               .where((l) => l.status == 'active')
               .fold(0, (sum, l) => sum + l.remainingAmount);
 
-          return RefreshIndicator(
+          return AppRefreshIndicator(
             onRefresh: () async {
               ref.invalidate(loansListProvider);
               await ref.read(loansListProvider.future);
             },
             child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
+              physics: appRefreshPhysics,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
               children: [
                 Card(

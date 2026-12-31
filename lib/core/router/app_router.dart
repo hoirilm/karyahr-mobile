@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../features/approvals/presentation/screens/approvals_screen.dart';
 import '../../features/attendance/presentation/screens/attendance_clock_screen.dart';
@@ -55,6 +55,87 @@ class _AuthRouterRefreshNotifier extends ChangeNotifier {
   }
 }
 
+CustomTransitionPage<T> _fadePage<T>({
+  required GoRouterState state,
+  required Widget child,
+}) {
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    transitionDuration: const Duration(milliseconds: 260),
+    reverseTransitionDuration: const Duration(milliseconds: 220),
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(opacity: curved, child: child);
+    },
+  );
+}
+
+CustomTransitionPage<T> _slideFadePage<T>({
+  required GoRouterState state,
+  required Widget child,
+}) {
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    transitionDuration: const Duration(milliseconds: 280),
+    reverseTransitionDuration: const Duration(milliseconds: 240),
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.06, 0),
+          end: Offset.zero,
+        ).animate(curved),
+        child: FadeTransition(
+          opacity: curved,
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+CustomTransitionPage<T> _modalPopupPage<T>({
+  required GoRouterState state,
+  required Widget child,
+}) {
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    transitionDuration: const Duration(milliseconds: 360),
+    reverseTransitionDuration: const Duration(milliseconds: 260),
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutQuart,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.08),
+            end: Offset.zero,
+          ).animate(curved),
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = _AuthRouterRefreshNotifier(ref);
   ref.onDispose(refreshNotifier.dispose);
@@ -85,84 +166,141 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: AppRoutes.splash,
-        builder: (context, state) => const SplashScreen(),
+        pageBuilder: (context, state) => _fadePage(
+          state: state,
+          child: const SplashScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.login,
-        builder: (context, state) => const LoginScreen(),
+        pageBuilder: (context, state) => _fadePage(
+          state: state,
+          child: const LoginScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.home,
-        builder: (context, state) => const HomeScreen(),
+        pageBuilder: (context, state) => _fadePage(
+          state: state,
+          child: const HomeScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.attendanceClock,
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final isClockOut = state.uri.queryParameters['mode'] == 'out';
-          return AttendanceClockScreen(isClockOut: isClockOut);
+          return _modalPopupPage(
+            state: state,
+            child: AttendanceClockScreen(isClockOut: isClockOut),
+          );
         },
       ),
       GoRoute(
         path: AppRoutes.leaves,
-        builder: (context, state) => const LeavesScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const LeavesScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.leaveNew,
-        builder: (context, state) => const LeaveFormScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const LeaveFormScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.overtimes,
-        builder: (context, state) => const OvertimesScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const OvertimesScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.overtimeNew,
-        builder: (context, state) => const OvertimeFormScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const OvertimeFormScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.reimbursements,
-        builder: (context, state) => const ReimbursementsScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const ReimbursementsScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.reimbursementNew,
-        builder: (context, state) => const ReimbursementFormScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const ReimbursementFormScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.approvals,
-        builder: (context, state) => const ApprovalsScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const ApprovalsScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.payslips,
-        builder: (context, state) => const PayslipsScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const PayslipsScreen(),
+        ),
       ),
       GoRoute(
         path: '${AppRoutes.payslips}/:publicId',
-        builder: (context, state) => PayslipDetailScreen(
-          publicId: state.pathParameters['publicId'] ?? '',
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: PayslipDetailScreen(
+            publicId: state.pathParameters['publicId'] ?? '',
+          ),
         ),
       ),
       GoRoute(
         path: AppRoutes.bupot,
-        builder: (context, state) => const BupotScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const BupotScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.loans,
-        builder: (context, state) => const LoansScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const LoansScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.loanNew,
-        builder: (context, state) => const LoanFormScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const LoanFormScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.notifications,
-        builder: (context, state) => const NotificationsScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const NotificationsScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.settings,
-        builder: (context, state) => const SettingsScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const SettingsScreen(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.settingsPassword,
-        builder: (context, state) => const ChangePasswordScreen(),
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const ChangePasswordScreen(),
+        ),
       ),
     ],
   );

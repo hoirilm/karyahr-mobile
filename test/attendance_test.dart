@@ -220,8 +220,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Clock-In Sekarang'), findsOneWidget);
-    await tester.tap(find.text('Clock-In Sekarang'));
+    expect(find.text('Geser untuk Clock-In'), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('attendance-slide-switch')),
+      const Offset(680, 0),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
@@ -250,7 +256,7 @@ void main() {
 
     expect(attendanceRepo.lastIsMockLocation, isTrue);
     expect(attendanceRepo.lastWorkMode, 'wfo');
-    expect(find.text('Clock-Out Sekarang'), findsOneWidget);
+    expect(find.text('Geser untuk Clock-Out'), findsOneWidget);
     expect(find.text('Perlu Tinjauan'), findsOneWidget);
   });
 

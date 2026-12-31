@@ -211,10 +211,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(storage.token, 'fake_sanctum_token');
-    expect(find.text('Halo, Dimas'), findsOneWidget);
-    expect(find.text('Clock-In Sekarang'), findsOneWidget);
-    expect(find.text('Sisa Cuti'), findsOneWidget);
-    expect(find.text('Bulan Ini'), findsOneWidget);
+    expect(find.textContaining('Dimas'), findsOneWidget);
+    expect(find.text('Geser untuk Clock-In'), findsOneWidget);
+    expect(find.text('Ajukan Cepat'), findsOneWidget);
+    expect(find.text('Sisa Cuti'), findsNothing);
+    expect(find.text('Bulan Ini'), findsNothing);
+
+    await tester.tap(find.text('Profil'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('BDG — Bandung'), findsOneWidget);
+
+    // Back dari tab selain Beranda kembali ke Beranda (ala Instagram)
+    final popped = await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(popped, isTrue);
+    expect(find.text('Geser untuk Clock-In'), findsOneWidget);
 
     await tester.tap(find.text('Profil'));
     await tester.pump(const Duration(milliseconds: 200));

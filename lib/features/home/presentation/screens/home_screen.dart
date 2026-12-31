@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,8 +9,12 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/floating_pill_nav_bar.dart';
+import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/secure_attachment_preview.dart';
 import '../../../../core/widgets/skeleton_box.dart';
+import '../../../approvals/data/models/approval_models.dart';
 import '../../../approvals/presentation/providers/approval_controller.dart';
 import '../../../attendance/data/models/attendance_models.dart';
 import '../../../attendance/presentation/providers/attendance_controller.dart';
@@ -21,8 +26,11 @@ import '../../../auth/data/models/auth_models.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../../auth/presentation/widgets/user_avatar.dart';
 import '../../../leaves/presentation/providers/leave_controller.dart';
+import '../../../loans/presentation/providers/loan_controller.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
+import '../../../overtimes/presentation/providers/overtime_controller.dart';
 import '../../../profile/presentation/widgets/digital_id_card_sheet.dart';
+import '../../../reimbursements/presentation/providers/reimbursement_controller.dart';
 
 /// Shell utama KaryaHR dengan 4 tab berbeda peran (tanpa duplikasi):
 /// **Beranda** (hari ini & KPI) • **Riwayat** (absensi bulanan) •
@@ -56,21 +64,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final actionableNotifs = ref.watch(actionableNotificationCountProvider);
 
     final navItems = [
-      const FloatingNavItem(
+      FloatingNavItem(
         label: 'Beranda',
         icon: Icons.home_outlined,
         selectedIcon: Icons.home_rounded,
+        badgeCount: pendingApprovals,
       ),
       const FloatingNavItem(
         label: 'Riwayat',
         icon: Icons.history_outlined,
         selectedIcon: Icons.history_rounded,
       ),
-      FloatingNavItem(
+      const FloatingNavItem(
         label: 'Layanan',
         icon: Icons.grid_view_outlined,
         selectedIcon: Icons.grid_view_rounded,
-        badgeCount: pendingApprovals,
       ),
       const FloatingNavItem(
         label: 'Profil',
@@ -86,8 +94,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       'Profil',
     ];
 
-    return Scaffold(
-      extendBody: true,
+    return PopScope(
+      canPop: _selectedIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_selectedIndex != 0) {
+          setState(() => _selectedIndex = 0);
+        }
+      },
+      child: Scaffold(
+        extendBody: true,
       appBar: AppBar(
         title: Text(titles[_selectedIndex]),
         actions: [
@@ -159,18 +175,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ],
       ),
-      body: IndexedStack(
+      body: _FadeIndexedStack(
         index: _selectedIndex,
         children: [
-          _DashboardTab(
-            user: user,
-            onOpenHistory: () => setState(() => _selectedIndex = 1),
-          ),
+          _DashboardTab(user: user),
           const AttendanceHistoryTab(),
-          _ServicesTab(
-            hasEmployee: user.employee != null,
-            canApproveTeam: user.permissions.approveTeam,
-          ),
+          _ServicesTab(hasEmployee: user.employee != null),
           _ProfileTab(user: user),
         ],
       ),
@@ -179,18 +189,218 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         onSelected: (index) => setState(() => _selectedIndex = index),
         items: navItems,
       ),
+      ),
+    );
+  }
+}
+
+class _FadeIndexedStack extends StatefulWidget {
+  const _FadeIndexedStack({
+    required this.index,
+    required this.children,
+  });
+
+  final int index;
+  final List<Widget> children;
+
+  @override
+  State<_FadeIndexedStack> createState() => _FadeIndexedStackState();
+}
+
+class _FadeIndexedStackState extends State<_FadeIndexedStack>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 190),
+      value: 1.0,
+    );
+    _opacity = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    ).drive(Tween<double>(begin: 0.72, end: 1.0));
+  }
+
+  @override
+  void didUpdateWidget(covariant _FadeIndexedStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: IndexedStack(
+        index: widget.index,
+        children: widget.children,
+      ),
     );
   }
 }
 
 class _DashboardTab extends ConsumerWidget {
-  const _DashboardTab({
-    required this.user,
-    required this.onOpenHistory,
-  });
+  const _DashboardTab({required this.user});
 
   final AuthUser user;
-  final VoidCallback onOpenHistory;
+
+  String _greeting(AttendanceTodayResponse? today) {
+    final hour = today != null
+        ? (int.tryParse(AppFormatters.isoClockTime(today.serverNowRaw).split(':').first) ??
+            DateTime.now().hour)
+        : DateTime.now().hour;
+    if (hour >= 4 && hour < 11) return 'Selamat pagi';
+    if (hour >= 11 && hour < 15) return 'Selamat siang';
+    if (hour >= 15 && hour < 18) return 'Selamat sore';
+    return 'Selamat malam';
+  }
+
+  void _showTodayDetail(
+    BuildContext context,
+    WidgetRef ref,
+    AttendanceTodayResponse today,
+  ) {
+    final record = today.record;
+    if (record == null) return;
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final tzAbbr = AppFormatters.timezoneAbbr(today.timezone);
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: colors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Ringkasan Absensi Hari Ini',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  AttendanceStatusBadge(status: record.status),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _CleanInfoRow(
+                icon: Icons.work_outline_rounded,
+                label: 'Mode Kerja',
+                value: AppFormatters.workModeLabel(record.workMode),
+              ),
+              const SizedBox(height: 8),
+              _CleanInfoRow(
+                icon: Icons.login_rounded,
+                label: 'Clock-In',
+                value: record.hasClockedIn
+                    ? '${AppFormatters.isoClockTime(record.clockInAt)} $tzAbbr'
+                        '${record.clockInDistanceM != null ? ' (${AppFormatters.distanceMeters(record.clockInDistanceM!)})' : ''}'
+                    : '-',
+              ),
+              const SizedBox(height: 8),
+              _CleanInfoRow(
+                icon: Icons.logout_rounded,
+                label: 'Clock-Out',
+                value: record.hasClockedOut
+                    ? '${AppFormatters.isoClockTime(record.clockOutAt)} $tzAbbr'
+                    : 'Belum tercatat',
+              ),
+              if (record.workMinutes > 0) ...[
+                const SizedBox(height: 8),
+                _CleanInfoRow(
+                  icon: Icons.timer_outlined,
+                  label: 'Durasi Kerja',
+                  value: AppFormatters.durationMinutes(record.workMinutes),
+                ),
+              ],
+              if (record.notes != null && record.notes!.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colors.muted,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    record.notes!,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ],
+              if (record.clockInSelfieId != null ||
+                  record.clockOutSelfieId != null) ...[
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (record.clockInSelfieId != null)
+                      ActionChip(
+                        avatar: const Icon(Icons.camera_front_rounded, size: 16),
+                        label: const Text('Selfie Masuk'),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          showSecureAttachmentSheet(
+                            context,
+                            ref,
+                            title: 'Selfie Clock-In',
+                            subtitle:
+                                '${AppFormatters.dateShortWithDay(record.workDate)} • ${AppFormatters.isoClockTime(record.clockInAt)} $tzAbbr',
+                            attachmentId: record.clockInSelfieId,
+                            mimeType: 'image/jpeg',
+                          );
+                        },
+                      ),
+                    if (record.clockOutSelfieId != null)
+                      ActionChip(
+                        avatar: const Icon(Icons.camera_front_rounded, size: 16),
+                        label: const Text('Selfie Pulang'),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          showSecureAttachmentSheet(
+                            context,
+                            ref,
+                            title: 'Selfie Clock-Out',
+                            subtitle:
+                                '${AppFormatters.dateShortWithDay(record.workDate)} • ${AppFormatters.isoClockTime(record.clockOutAt)} $tzAbbr',
+                            attachmentId: record.clockOutSelfieId,
+                            mimeType: 'image/jpeg',
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -199,21 +409,91 @@ class _DashboardTab extends ConsumerWidget {
     final emp = user.employee;
     final branch = emp?.branch;
     final firstName = user.displayName.split(' ').first;
-    final currentMonth = AppFormatters.toMonthParam(DateTime.now());
 
     final todayAsync = emp != null ? ref.watch(attendanceTodayProvider) : null;
     final leavesAsync = emp != null ? ref.watch(leavesOverviewProvider) : null;
-    final historyAsync =
-        emp != null ? ref.watch(attendanceHistoryProvider(currentMonth)) : null;
+    final overtimesAsync =
+        emp != null ? ref.watch(overtimesListProvider) : null;
+    final reimbursementsAsync =
+        emp != null ? ref.watch(reimbursementsOverviewProvider) : null;
+    final loansAsync = emp != null ? ref.watch(loansListProvider) : null;
     final approvalsAsync =
         user.permissions.approveTeam ? ref.watch(approvalsQueueProvider) : null;
 
-    return RefreshIndicator(
+    final greeting = _greeting(todayAsync?.value);
+
+    // Build compact recent activity list (max 4 items) from already-fetched ESS data
+    final recentActivities = <_RecentActivityItem>[];
+    if (emp != null) {
+      final leaves = leavesAsync?.value?.requests ?? const [];
+      for (final lr in leaves.take(1)) {
+        recentActivities.add(
+          _RecentActivityItem(
+            icon: Icons.beach_access_outlined,
+            tintBg: colors.accent,
+            tintFg: colors.accentForeground,
+            title: lr.leaveTypeName,
+            subtitle:
+                '${AppFormatters.dateShortWithDay(lr.startDate)} • ${AppFormatters.daysLabel(lr.daysCount)}',
+            status: lr.status,
+            route: AppRoutes.leaves,
+          ),
+        );
+      }
+      final overtimes = overtimesAsync?.value ?? const [];
+      for (final ot in overtimes.take(1)) {
+        recentActivities.add(
+          _RecentActivityItem(
+            icon: Icons.more_time_rounded,
+            tintBg: colors.infoBg,
+            tintFg: colors.infoFg,
+            title: 'Lembur ${AppFormatters.dateShortWithDay(ot.workDate)}',
+            subtitle:
+                '${ot.startTime}–${ot.endTime} • ${AppFormatters.durationMinutes(ot.durationMinutes)}',
+            status: ot.status,
+            route: AppRoutes.overtimes,
+          ),
+        );
+      }
+      final claims = reimbursementsAsync?.value?.claims ?? const [];
+      for (final cl in claims.take(1)) {
+        recentActivities.add(
+          _RecentActivityItem(
+            icon: Icons.receipt_long_outlined,
+            tintBg: colors.warningBg,
+            tintFg: colors.warningFg,
+            title: cl.merchant,
+            subtitle:
+                '${cl.categoryName} • ${AppFormatters.rupiah(cl.effectiveAmount)}',
+            status: cl.status,
+            route: AppRoutes.reimbursements,
+          ),
+        );
+      }
+      final loans = loansAsync?.value ?? const [];
+      for (final loan in loans.take(1)) {
+        recentActivities.add(
+          _RecentActivityItem(
+            icon: Icons.account_balance_wallet_outlined,
+            tintBg: colors.successBg,
+            tintFg: colors.successFg,
+            title: '${loan.typeLabel} ${loan.tenorMonths} bln',
+            subtitle: AppFormatters.rupiah(loan.principalAmount),
+            status: loan.status,
+            route: AppRoutes.loans,
+          ),
+        );
+      }
+    }
+
+    return AppRefreshIndicator(
       onRefresh: () async {
         await ref.read(authControllerProvider.notifier).refreshMe();
         if (emp != null) {
           ref.invalidate(leavesOverviewProvider);
-          ref.invalidate(attendanceHistoryProvider(currentMonth));
+          ref.invalidate(overtimesListProvider);
+          ref.invalidate(reimbursementsOverviewProvider);
+          ref.invalidate(loansListProvider);
           await ref.read(attendanceTodayProvider.notifier).refresh();
         }
         if (user.permissions.approveTeam) {
@@ -221,7 +501,7 @@ class _DashboardTab extends ConsumerWidget {
         }
       },
       child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: appRefreshPhysics,
         padding: const EdgeInsets.fromLTRB(20, 6, 20, 114),
         children: [
           Row(
@@ -243,11 +523,11 @@ class _DashboardTab extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Halo, $firstName',
+                      '$greeting, $firstName',
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.4,
-                        fontSize: 19.5,
+                        fontSize: 18.5,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -348,6 +628,9 @@ class _DashboardTab extends ConsumerWidget {
               },
               data: (today) => _TodayHeroCard(
                 today: today,
+                onTapCard: today.record != null
+                    ? () => _showTodayDetail(context, ref, today)
+                    : null,
                 onClockIn: () =>
                     context.push('${AppRoutes.attendanceClock}?mode=in'),
                 onClockOut: () =>
@@ -358,71 +641,12 @@ class _DashboardTab extends ConsumerWidget {
             const SizedBox(height: 18),
             _ApprovalBannerCard(
               pendingCount: approvalsAsync?.value?.totalCount,
+              isLoading: approvalsAsync?.isLoading ?? false,
+              detailText: _approvalBreakdown(approvalsAsync?.value),
               onTap: () => context.push(AppRoutes.approvals),
             ),
           ],
           if (emp != null) ...[
-            const SizedBox(height: 22),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                'Ringkasan Saya',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _KpiSummaryCard(
-                    icon: Icons.beach_access_outlined,
-                    tintBg: colors.accent,
-                    tintFg: colors.accentForeground,
-                    label: 'Sisa Cuti',
-                    value: leavesAsync?.whenOrNull(
-                          data: (data) => data.balance != null
-                              ? AppFormatters.daysLabel(
-                                  data.balance!.remainingDays,
-                                )
-                              : '—',
-                        ) ??
-                        '—',
-                    sublabel: leavesAsync?.whenOrNull(
-                          data: (data) => data.balance != null
-                              ? 'Terpakai ${AppFormatters.daysLabel(data.balance!.usedDays)}'
-                              : 'Tahun ini',
-                        ) ??
-                        'Ketuk untuk lihat',
-                    onTap: () => context.push(AppRoutes.leaves),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _KpiSummaryCard(
-                    icon: Icons.calendar_month_outlined,
-                    tintBg: colors.infoBg,
-                    tintFg: colors.infoFg,
-                    label: 'Bulan Ini',
-                    value: historyAsync?.whenOrNull(
-                          data: (h) => '${h.presentCount + h.wfaCount + h.lateCount} hr',
-                        ) ??
-                        '—',
-                    sublabel: historyAsync?.whenOrNull(
-                          data: (h) => h.lateCount > 0
-                              ? '${h.lateCount} terlambat'
-                              : h.wfaCount > 0
-                                  ? '${h.wfaCount} WFA'
-                                  : 'Tepat waktu',
-                        ) ??
-                        AppFormatters.monthLabel(currentMonth),
-                    onTap: onOpenHistory,
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 22),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -438,30 +662,142 @@ class _DashboardTab extends ConsumerWidget {
             Row(
               children: [
                 Expanded(
-                  child: _QuickSubmitPill(
+                  child: _QuickSubmitTile(
                     label: 'Cuti',
-                    icon: Icons.add_rounded,
+                    icon: Icons.beach_access_outlined,
+                    tintBg: colors.accent,
+                    tintFg: colors.accentForeground,
                     onTap: () => context.push(AppRoutes.leaveNew),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: _QuickSubmitPill(
+                  child: _QuickSubmitTile(
                     label: 'Lembur',
-                    icon: Icons.add_rounded,
+                    icon: Icons.more_time_rounded,
+                    tintBg: colors.infoBg,
+                    tintFg: colors.infoFg,
                     onTap: () => context.push(AppRoutes.overtimeNew),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: _QuickSubmitPill(
+                  child: _QuickSubmitTile(
                     label: 'Klaim',
-                    icon: Icons.add_rounded,
+                    icon: Icons.receipt_long_outlined,
+                    tintBg: colors.warningBg,
+                    tintFg: colors.warningFg,
                     onTap: () => context.push(AppRoutes.reimbursementNew),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _QuickSubmitTile(
+                    label: 'Kasbon',
+                    icon: Icons.account_balance_wallet_outlined,
+                    tintBg: colors.successBg,
+                    tintFg: colors.successFg,
+                    onTap: () => context.push(AppRoutes.loanNew),
                   ),
                 ),
               ],
             ),
+            if (recentActivities.isNotEmpty) ...[
+              const SizedBox(height: 22),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Aktivitas Terbaru',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(44, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: () => context.push(AppRoutes.notifications),
+                      child: const Text('Lihat semua'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Card(
+                child: Column(
+                  children: List.generate(recentActivities.length * 2 - 1, (i) {
+                    if (i.isOdd) {
+                      return Divider(
+                        height: 1,
+                        indent: 62,
+                        endIndent: 16,
+                        color: colors.border.withValues(alpha: 0.5),
+                      );
+                    }
+                    final item = recentActivities[i ~/ 2];
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => context.push(item.route),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(9),
+                              decoration: BoxDecoration(
+                                color: item.tintBg,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                item.icon,
+                                size: 18,
+                                color: item.tintFg,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.title,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    item.subtitle,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.mutedForeground,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            RequestStatusBadge(status: item.status),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
           ],
         ],
       ),
@@ -509,27 +845,51 @@ class _HeroLoadingCard extends StatelessWidget {
           SizedBox(height: 18),
           Row(
             children: [
-              Expanded(child: SkeletonBox(height: 76, borderRadius: 18)),
-              SizedBox(width: 10),
-              Expanded(child: SkeletonBox(height: 76, borderRadius: 18)),
+              Expanded(child: SkeletonBox(height: 52, borderRadius: 16)),
             ],
           ),
-          SizedBox(height: 18),
-          SkeletonBox(height: 50, borderRadius: 999),
+          SizedBox(height: 14),
+          SkeletonBox(height: 62, borderRadius: 999),
         ],
       ),
     );
   }
 }
 
+double? _shiftProgress(AttendanceTodayResponse today) {
+  final schedule = today.schedule;
+  if (schedule == null) return null;
+  int? toMinutes(String hhmm) {
+    final parts = hhmm.split(':');
+    if (parts.length < 2) return null;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null) return null;
+    return h * 60 + m;
+  }
+
+  final start = toMinutes(schedule.startTime);
+  var end = toMinutes(schedule.endTime);
+  var now = toMinutes(AppFormatters.isoClockTime(today.serverNowRaw));
+  if (start == null || end == null || now == null) return null;
+  if (end <= start) {
+    end += 24 * 60;
+    if (now < start) now += 24 * 60;
+  }
+  if (end == start) return null;
+  return ((now - start) / (end - start)).clamp(0.0, 1.0);
+}
+
 class _TodayHeroCard extends StatelessWidget {
   const _TodayHeroCard({
     required this.today,
+    this.onTapCard,
     required this.onClockIn,
     required this.onClockOut,
   });
 
   final AttendanceTodayResponse today;
+  final VoidCallback? onTapCard;
   final VoidCallback onClockIn;
   final VoidCallback onClockOut;
 
@@ -540,13 +900,13 @@ class _TodayHeroCard extends StatelessWidget {
     final record = today.record;
     final schedule = today.schedule;
     final tzAbbr = AppFormatters.timezoneAbbr(today.timezone);
+    final shiftProgress = _shiftProgress(today);
 
     final hasIn = record?.hasClockedIn ?? false;
     final hasOut = record?.hasClockedOut ?? false;
 
     final heroFg = Colors.white;
-    final heroSubtle = Colors.white.withValues(alpha: 0.78);
-    final glassTileBg = Colors.white.withValues(alpha: isDark ? 0.10 : 0.15);
+    final heroSubtle = Colors.white.withValues(alpha: 0.80);
 
     return Container(
       decoration: BoxDecoration(
@@ -555,328 +915,851 @@ class _TodayHeroCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? const [Color(0xFF164D4B), Color(0xFF112E36)]
-              : const [Color(0xFF008778), Color(0xFF005A50)],
+              ? const [
+                  Color(0xFF1A5A56),
+                  Color(0xFF143C42),
+                  Color(0xFF0E2530),
+                ]
+              : const [
+                  Color(0xFF009688),
+                  Color(0xFF00776A),
+                  Color(0xFF005148),
+                ],
+        ),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: isDark ? 0.14 : 0.20),
+          width: 0.85,
         ),
         boxShadow: [
           BoxShadow(
-            color: (isDark ? const Color(0xFF0B2327) : const Color(0xFF00695C))
-                .withValues(alpha: 0.30),
-            blurRadius: 24,
+            color: (isDark ? const Color(0xFF071B20) : const Color(0xFF005D52))
+                .withValues(alpha: isDark ? 0.44 : 0.30),
+            blurRadius: 28,
             spreadRadius: -4,
-            offset: const Offset(0, 12),
+            offset: const Offset(0, 14),
           ),
         ],
       ),
-      padding: const EdgeInsets.all(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: ServerClockText(
-                  serverNowRaw: today.serverNowRaw,
-                  fetchedAtUtc: today.fetchedAtUtc,
-                  timezone: today.timezone,
-                  timeStyle: theme.textTheme.headlineMedium?.copyWith(
-                    color: heroFg,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 26,
-                    letterSpacing: -0.6,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                  dateStyle: theme.textTheme.bodySmall?.copyWith(
-                    color: heroSubtle,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              if (record != null)
-                AttendanceStatusBadge(status: record.status)
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 5,
-                  ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(27.2),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -36,
+              top: -42,
+              child: IgnorePointer(
+                child: Container(
+                  width: 150,
+                  height: 150,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'Belum Absen',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: heroFg,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: isDark ? 0.06 : 0.10),
                   ),
                 ),
-            ],
-          ),
-          if (schedule != null) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(Icons.schedule_rounded, size: 14, color: heroSubtle),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '${schedule.name} • ${schedule.startTime}–${schedule.endTime} $tzAbbr'
-                    '${schedule.lateGraceMinutes > 0 ? ' (toleransi ${schedule.lateGraceMinutes} mnt)' : ''}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: heroSubtle,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          if (hasIn && !hasOut && record?.clockInAt != null) ...[
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: WorkingHoursCounter(
-                clockInAtRaw: record!.clockInAt!,
-                serverNowRaw: today.serverNowRaw,
-                fetchedAtUtc: today.fetchedAtUtc,
               ),
             ),
-          ],
-          if (record?.needsReview == true) ...[
-            const SizedBox(height: 10),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: NeedsReviewBadge(),
+            Positioned(
+              left: -48,
+              bottom: -58,
+              child: IgnorePointer(
+                child: Container(
+                  width: 170,
+                  height: 170,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFF4FD1C5)
+                        .withValues(alpha: isDark ? 0.08 : 0.12),
+                  ),
+                ),
+              ),
             ),
-          ],
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: _GlassTimeTile(
-                  bg: glassTileBg,
-                  label: 'Clock-In',
-                  time: hasIn
-                      ? '${AppFormatters.isoClockTime(record!.clockInAt)} $tzAbbr'
-                      : '--:--',
-                  sublabel: hasIn
-                      ? [
-                          AppFormatters.workModeLabel(record!.workMode),
-                          if (record.clockInDistanceM != null)
-                            AppFormatters.distanceMeters(
-                              record.clockInDistanceM!,
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(28),
+                onTap: onTapCard,
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: ServerClockText(
+                              serverNowRaw: today.serverNowRaw,
+                              fetchedAtUtc: today.fetchedAtUtc,
+                              timezone: today.timezone,
+                              timeStyle: theme.textTheme.headlineMedium?.copyWith(
+                                color: heroFg,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 28,
+                                letterSpacing: -0.7,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                              dateStyle: theme.textTheme.bodySmall?.copyWith(
+                                color: heroSubtle,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
-                        ].join(' • ')
-                      : 'Belum tercatat',
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _GlassTimeTile(
-                  bg: glassTileBg,
-                  label: 'Clock-Out',
-                  time: hasOut
-                      ? '${AppFormatters.isoClockTime(record!.clockOutAt)} $tzAbbr'
-                      : '--:--',
-                  sublabel: hasOut
-                      ? (record!.workMinutes > 0
-                          ? 'Kerja ${AppFormatters.durationMinutes(record.workMinutes)}'
-                          : 'Tercatat')
-                      : 'Belum tercatat',
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          if (!hasIn)
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF005A50),
-                minimumSize: const Size.fromHeight(52),
-                shape: const StadiumBorder(),
-              ),
-              onPressed: onClockIn,
-              icon: const Icon(Icons.login_rounded, size: 20),
-              label: const Text('Clock-In Sekarang'),
-            )
-          else if (!hasOut)
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFD3F1EC),
-                foregroundColor: const Color(0xFF003B34),
-                minimumSize: const Size.fromHeight(52),
-                shape: const StadiumBorder(),
-              ),
-              onPressed: onClockOut,
-              icon: const Icon(Icons.logout_rounded, size: 20),
-              label: const Text('Clock-Out Sekarang'),
-            )
-          else
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.check_circle_rounded, size: 18, color: Colors.white),
-                  SizedBox(width: 8),
-                  Text(
-                    'Absensi hari ini sudah lengkap',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              if (record != null)
+                                AttendanceStatusBadge(status: record.status)
+                              else
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.22),
+                                      width: 0.7,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Belum Absen',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: heroFg,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              if (onTapCard != null) ...[
+                                const SizedBox(height: 6),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Lihat detail',
+                                      style: TextStyle(
+                                        color: heroSubtle,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      size: 14,
+                                      color: heroSubtle,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                      if (schedule != null) ...[
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.schedule_rounded,
+                              size: 14,
+                              color: heroSubtle,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '${schedule.name} • ${schedule.startTime}–${schedule.endTime} $tzAbbr'
+                                '${schedule.lateGraceMinutes > 0 ? ' (toleransi ${schedule.lateGraceMinutes} mnt)' : ''}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: heroSubtle,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (shiftProgress != null) ...[
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                              value: shiftProgress,
+                              minHeight: 3.5,
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.16),
+                              color: const Color(0xFF9FE8DB),
+                            ),
+                          ),
+                        ],
+                      ],
+                      if (hasIn && !hasOut && record?.clockInAt != null) ...[
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: WorkingHoursCounter(
+                            clockInAtRaw: record!.clockInAt!,
+                            serverNowRaw: today.serverNowRaw,
+                            fetchedAtUtc: today.fetchedAtUtc,
+                          ),
+                        ),
+                      ],
+                      if (record?.needsReview == true) ...[
+                        const SizedBox(height: 10),
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: NeedsReviewBadge(),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white
+                              .withValues(alpha: isDark ? 0.08 : 0.12),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            width: 0.75,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _CompactTimestampItem(
+                                label: 'Masuk',
+                                time: hasIn
+                                    ? '${AppFormatters.isoClockTime(record!.clockInAt)} $tzAbbr'
+                                    : '--:--',
+                                isRecorded: hasIn,
+                                meta: hasIn
+                                    ? [
+                                        AppFormatters.workModeLabel(
+                                          record!.workMode,
+                                        ),
+                                        if (record.clockInDistanceM != null)
+                                          AppFormatters.distanceMeters(
+                                            record.clockInDistanceM!,
+                                          ),
+                                      ].join(' • ')
+                                    : null,
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 30,
+                              margin:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              color: Colors.white.withValues(alpha: 0.18),
+                            ),
+                            Expanded(
+                              child: _CompactTimestampItem(
+                                label: 'Pulang',
+                                time: hasOut
+                                    ? '${AppFormatters.isoClockTime(record!.clockOutAt)} $tzAbbr'
+                                    : '--:--',
+                                isRecorded: hasOut,
+                                meta: hasOut && record!.workMinutes > 0
+                                    ? AppFormatters.durationMinutes(
+                                        record.workMinutes,
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _AttendanceToggleSwitch(
+                        hasIn: hasIn,
+                        hasOut: hasOut,
+                        onClockIn: onClockIn,
+                        onClockOut: onClockOut,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-class _GlassTimeTile extends StatelessWidget {
-  const _GlassTimeTile({
-    required this.bg,
+class _CompactTimestampItem extends StatelessWidget {
+  const _CompactTimestampItem({
     required this.label,
     required this.time,
-    required this.sublabel,
+    required this.isRecorded,
+    this.meta,
   });
 
-  final Color bg;
   final String label;
   final String time;
-  final String sublabel;
+  final bool isRecorded;
+  final String? meta;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.78),
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-            ),
+    return Row(
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isRecorded
+                ? const Color(0xFF7BE0B8)
+                : Colors.white.withValues(alpha: 0.30),
           ),
-          const SizedBox(height: 3),
-          Text(
-            time,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            sublabel,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.74),
-              fontSize: 11,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _KpiSummaryCard extends StatelessWidget {
-  const _KpiSummaryCard({
-    required this.icon,
-    required this.tintBg,
-    required this.tintFg,
-    required this.label,
-    required this.value,
-    required this.sublabel,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color tintBg;
-  final Color tintFg;
-  final String label;
-  final String value;
-  final String sublabel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.colors;
-
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: tintBg,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(icon, size: 18, color: tintFg),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: colors.mutedForeground,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
               Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.mutedForeground,
-                  fontWeight: FontWeight.w600,
+                meta != null ? '$label • $meta' : label,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.74),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w500,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 2),
               Text(
-                value,
-                style: theme.textTheme.titleLarge?.copyWith(
+                time,
+                style: TextStyle(
+                  color: isRecorded
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: 0.62),
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 2),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tombol tunggal interaktif bergaya saklar geser untuk aksi Clock-In &
+/// Clock-Out. Geser ke **kanan** untuk Clock-In, geser ke **kiri** untuk
+/// Clock-Out (model saklar bolak-balik). Ketuk sekali memberi animasi *nudge*
+/// petunjuk arah geser.
+class _AttendanceToggleSwitch extends StatefulWidget {
+  const _AttendanceToggleSwitch({
+    required this.hasIn,
+    required this.hasOut,
+    required this.onClockIn,
+    required this.onClockOut,
+  });
+
+  final bool hasIn;
+  final bool hasOut;
+  final VoidCallback onClockIn;
+  final VoidCallback onClockOut;
+
+  @override
+  State<_AttendanceToggleSwitch> createState() =>
+      _AttendanceToggleSwitchState();
+}
+
+class _AttendanceToggleSwitchState extends State<_AttendanceToggleSwitch>
+    with TickerProviderStateMixin {
+  static const double _trackHeight = 62;
+  static const double _trackPadding = 6;
+  static const double _knobSize = 50;
+  static const double _threshold = 0.72;
+
+  late final AnimationController _slideController;
+  late final AnimationController _shimmerController;
+  late final AnimationController _nudgeController;
+
+  bool _thresholdReached = false;
+  bool _isDragging = false;
+  int _shimmerRuns = 0;
+
+  bool get _isActive => widget.hasIn && !widget.hasOut;
+  bool get _isDone => widget.hasIn && widget.hasOut;
+
+  @override
+  void initState() {
+    super.initState();
+    _slideController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
+    _shimmerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed &&
+            mounted &&
+            !_isDone &&
+            _shimmerRuns < 2) {
+          _shimmerRuns++;
+          _shimmerController.forward(from: 0);
+        }
+      });
+    _nudgeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+
+    if (!_isDone) {
+      _shimmerRuns = 1;
+      _shimmerController.forward(from: 0);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _AttendanceToggleSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.hasIn != widget.hasIn || oldWidget.hasOut != widget.hasOut) {
+      _slideController.value = 0;
+      _thresholdReached = false;
+      _isDragging = false;
+      if (!_isDone) {
+        _shimmerRuns = 1;
+        _shimmerController.forward(from: 0);
+      } else {
+        _shimmerController.stop();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _slideController.dispose();
+    _shimmerController.dispose();
+    _nudgeController.dispose();
+    super.dispose();
+  }
+
+  void _triggerNudge() {
+    if (_isDone) return;
+    HapticFeedback.selectionClick();
+    _nudgeController.forward(from: 0);
+  }
+
+  Future<void> _completeSlide() async {
+    HapticFeedback.mediumImpact();
+    await _slideController.animateTo(
+      1.0,
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOutCubic,
+    );
+    if (!mounted) return;
+    if (_isActive) {
+      widget.onClockOut();
+    } else {
+      widget.onClockIn();
+    }
+    Future<void>.delayed(const Duration(milliseconds: 220), () {
+      if (mounted) {
+        _thresholdReached = false;
+        _slideController.animateTo(
+          0.0,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    if (_isDone) return;
+    _isDragging = true;
+    _slideController.stop();
+  }
+
+  void _onDragUpdate(DragUpdateDetails details, double maxSlide) {
+    if (_isDone || maxSlide <= 0) return;
+    final signedDelta = _isActive ? -details.delta.dx : details.delta.dx;
+    final next = (_slideController.value + signedDelta / maxSlide).clamp(0.0, 1.0);
+    _slideController.value = next;
+
+    final reached = next >= _threshold;
+    if (reached && !_thresholdReached) {
+      HapticFeedback.selectionClick();
+    }
+    _thresholdReached = reached;
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    if (_isDone) return;
+    _isDragging = false;
+    final vx = details.primaryVelocity ?? 0;
+    final flickedForward = _isActive ? vx < -550 : vx > 550;
+
+    if (_slideController.value >= _threshold ||
+        (flickedForward && _slideController.value >= 0.35)) {
+      _completeSlide();
+    } else {
+      _thresholdReached = false;
+      _slideController.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = _isActive;
+    final isDone = _isDone;
+
+    final trackColor = isDone
+        ? Colors.white.withValues(alpha: 0.12)
+        : isActive
+            ? const Color(0xFF7BE0B8).withValues(alpha: 0.22)
+            : Colors.white.withValues(alpha: 0.16);
+
+    final trackBorder = isDone
+        ? Colors.white.withValues(alpha: 0.18)
+        : isActive
+            ? const Color(0xFF9FE8DB).withValues(alpha: 0.56)
+            : Colors.white.withValues(alpha: 0.26);
+
+    final fillColor = isActive
+        ? const Color(0xFF7BE0B8).withValues(alpha: 0.36)
+        : Colors.white.withValues(alpha: 0.24);
+
+    final title = isDone
+        ? 'Absensi Selesai'
+        : isActive
+            ? 'Geser untuk Clock-Out'
+            : 'Geser untuk Clock-In';
+
+    final subtitle = isDone
+        ? 'Masuk & pulang tercatat'
+        : isActive
+            ? 'Shift aktif • akhiri kerja'
+            : 'Mulai kerja hari ini';
+
+    return Semantics(
+      key: const ValueKey('attendance-slide-switch'),
+      slider: !isDone,
+      button: !isDone,
+      toggled: isActive,
+      label: title,
+      onTap: isDone
+          ? null
+          : () {
+              if (isActive) {
+                widget.onClockOut();
+              } else {
+                widget.onClockIn();
+              }
+            },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxSlide = (constraints.maxWidth -
+                  (_trackPadding * 2) -
+                  _knobSize)
+              .clamp(1.0, double.infinity);
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _triggerNudge,
+            onHorizontalDragStart: _onDragStart,
+            onHorizontalDragUpdate: (d) => _onDragUpdate(d, maxSlide),
+            onHorizontalDragEnd: _onDragEnd,
+            child: AnimatedBuilder(
+              animation: Listenable.merge([
+                _slideController,
+                _shimmerController,
+                _nudgeController,
+              ]),
+              builder: (context, _) {
+                final progress = _slideController.value;
+                final nudgeT = _nudgeController.value;
+                // Smooth bump: 0 -> 1 -> 0
+                final nudgeOffset =
+                    (nudgeT < 0.5 ? nudgeT * 2 : (1 - nudgeT) * 2) * 18.0;
+                final slidePx = (progress * maxSlide) +
+                    (_isDragging || isDone ? 0.0 : nudgeOffset);
+
+                final knobLeft = isDone
+                    ? _trackPadding
+                    : isActive
+                        ? (_trackPadding + maxSlide - slidePx)
+                            .clamp(_trackPadding, _trackPadding + maxSlide)
+                        : (_trackPadding + slidePx)
+                            .clamp(_trackPadding, _trackPadding + maxSlide);
+
+                final innerTrackWidth = (constraints.maxWidth - 2.0)
+                    .clamp(1.0, double.infinity);
+                final fillWidth = isDone
+                    ? 0.0
+                    : (_trackHeight - 2.0 + slidePx)
+                        .clamp(_trackHeight - 2.0, innerTrackWidth);
+                final fillOpacity = isDone
+                    ? 0.0
+                    : (slidePx / 18.0).clamp(0.0, 1.0);
+
+                final labelOpacity = isDone
+                    ? 1.0
+                    : (1.0 - (progress * 1.45)).clamp(0.0, 1.0);
+
+                final shimmerPos = isActive
+                    ? 1.2 - (_shimmerController.value * 2.4)
+                    : -1.2 + (_shimmerController.value * 2.4);
+
+                final labelContent = Column(
+                  key: ValueKey(title),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: isActive
+                      ? CrossAxisAlignment.end
+                      : CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isActive) ...[
+                          Icon(
+                            Icons.keyboard_double_arrow_left_rounded,
+                            size: 16,
+                            color: Colors.white.withValues(alpha: 0.90),
+                          ),
+                          const SizedBox(width: 2),
+                        ],
+                        Flexible(
+                          child: Text(
+                            title,
+                            textAlign:
+                                isActive ? TextAlign.end : TextAlign.start,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.1,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (!isActive && !isDone) ...[
+                          const SizedBox(width: 2),
+                          Icon(
+                            Icons.keyboard_double_arrow_right_rounded,
+                            size: 16,
+                            color: Colors.white.withValues(alpha: 0.90),
+                          ),
+                        ],
+                      ],
+                    ),
+                    Text(
+                      subtitle,
+                      textAlign: isActive ? TextAlign.end : TextAlign.start,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                );
+
+                return Container(
+                  height: _trackHeight,
+                  decoration: BoxDecoration(
+                    color: trackColor,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: trackBorder, width: 1.0),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        if (!isDone && fillOpacity > 0.001)
+                          Positioned(
+                            top: 0,
+                            bottom: 0,
+                            left: isActive ? null : 0,
+                            right: isActive ? 0 : null,
+                            width: fillWidth,
+                            child: Opacity(
+                              opacity: fillOpacity,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: fillColor,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                            ),
+                          ),
+                        Positioned.fill(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              left: isDone ? 66 : (isActive ? 20 : 68),
+                              right: isDone ? 20 : (isActive ? 68 : 20),
+                            ),
+                            child: Align(
+                              alignment: isActive
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: Opacity(
+                                opacity: labelOpacity,
+                                child: isDone
+                                    ? labelContent
+                                    : ShaderMask(
+                                        blendMode: BlendMode.srcIn,
+                                        shaderCallback: (bounds) =>
+                                            LinearGradient(
+                                          begin: Alignment(shimmerPos - 0.55, 0),
+                                          end: Alignment(shimmerPos + 0.55, 0),
+                                          colors: [
+                                            Colors.white.withValues(alpha: 0.72),
+                                            Colors.white,
+                                            Colors.white.withValues(alpha: 0.72),
+                                          ],
+                                        ).createShader(bounds),
+                                        child: labelContent,
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: knobLeft,
+                          top: _trackPadding,
+                          child: Transform.scale(
+                            scale: 1.0 + (progress * 0.06),
+                            child: Container(
+                              width: _knobSize,
+                              height: _knobSize,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isDone
+                                    ? const Color(0xFF7BE0B8)
+                                        .withValues(alpha: 0.25)
+                                    : isActive
+                                        ? const Color(0xFFD3F1EC)
+                                        : Colors.white,
+                                boxShadow: isDone
+                                    ? const []
+                                    : [
+                                        BoxShadow(
+                                          color: isActive
+                                              ? const Color(0xFF7BE0B8)
+                                                  .withValues(alpha: 0.45)
+                                              : Colors.black
+                                                  .withValues(alpha: 0.20),
+                                          blurRadius: isActive ? 16 : 10,
+                                          offset: const Offset(0, 3),
+                                        ),
+                                      ],
+                              ),
+                              child: Icon(
+                                isDone
+                                    ? Icons.check_rounded
+                                    : isActive
+                                        ? Icons.logout_rounded
+                                        : Icons.login_rounded,
+                                size: 22,
+                                color: isDone
+                                    ? const Color(0xFF9FE8DB)
+                                    : isActive
+                                        ? const Color(0xFF003B34)
+                                        : const Color(0xFF005A50),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RecentActivityItem {
+  const _RecentActivityItem({
+    required this.icon,
+    required this.tintBg,
+    required this.tintFg,
+    required this.title,
+    required this.subtitle,
+    required this.status,
+    required this.route,
+  });
+
+  final IconData icon;
+  final Color tintBg;
+  final Color tintFg;
+  final String title;
+  final String subtitle;
+  final String status;
+  final String route;
+}
+
+class _QuickSubmitTile extends StatelessWidget {
+  const _QuickSubmitTile({
+    required this.label,
+    required this.icon,
+    required this.tintBg,
+    required this.tintFg,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color tintBg;
+  final Color tintFg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: tintBg,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 20, color: tintFg),
+              ),
+              const SizedBox(height: 7),
               Text(
-                sublabel,
+                label,
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.mutedForeground,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -889,62 +1772,27 @@ class _KpiSummaryCard extends StatelessWidget {
   }
 }
 
-class _QuickSubmitPill extends StatelessWidget {
-  const _QuickSubmitPill({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.colors;
-
-    return Material(
-      color: colors.card,
-      borderRadius: BorderRadius.circular(999),
-      elevation: theme.brightness == Brightness.dark ? 0 : 1,
-      shadowColor: Colors.black.withValues(alpha: 0.08),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 17, color: theme.colorScheme.primary),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  label,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+String? _approvalBreakdown(ApprovalsQueue? queue) {
+  if (queue == null || queue.totalCount == 0) return null;
+  final parts = <String>[
+    if (queue.leaves.isNotEmpty) '${queue.leaves.length} cuti',
+    if (queue.overtimes.isNotEmpty) '${queue.overtimes.length} lembur',
+    if (queue.reimbursements.isNotEmpty) '${queue.reimbursements.length} klaim',
+  ];
+  return '${parts.join(' • ')} menunggu keputusan Anda.';
 }
 
 class _ApprovalBannerCard extends StatelessWidget {
   const _ApprovalBannerCard({
     required this.pendingCount,
+    this.isLoading = false,
+    this.detailText,
     required this.onTap,
   });
 
   final int? pendingCount;
+  final bool isLoading;
+  final String? detailText;
   final VoidCallback onTap;
 
   @override
@@ -952,11 +1800,50 @@ class _ApprovalBannerCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = context.colors;
     final hasPending = pendingCount != null && pendingCount! > 0;
+    final isAllClear = pendingCount != null && pendingCount == 0;
+
+    if (isAllClear) {
+      return Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.task_alt_rounded,
+                  color: colors.successFg,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Persetujuan Tim • Semua sudah ditinjau',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.mutedForeground,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: colors.mutedForeground,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return Card(
       color: colors.accent,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(24),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
@@ -989,18 +1876,24 @@ class _ApprovalBannerCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       pendingCount == null
-                          ? 'Tinjau antrean cuti, lembur & klaim tim.'
+                          ? (isLoading
+                              ? 'Memuat antrean...'
+                              : 'Tinjau antrean cuti, lembur & klaim tim.')
                           : hasPending
-                              ? '$pendingCount pengajuan menunggu keputusan Anda.'
+                              ? (detailText ??
+                                  '$pendingCount pengajuan menunggu keputusan Anda.')
                               : 'Semua pengajuan tim sudah ditinjau.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.accentForeground.withValues(alpha: 0.85),
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
               if (hasPending) ...[
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -1033,25 +1926,27 @@ class _ApprovalBannerCard extends StatelessWidget {
   }
 }
 
-/// Tab **Layanan** — satu-satunya hub lengkap untuk seluruh fitur ESS, MSS,
-/// dan finansial pribadi. Tidak menduplikasi menu di Beranda.
+/// Tab **Layanan** — hub modul, riwayat & status layanan ESS, MSS, serta
+/// finansial pribadi. Aksi buat baru 1-tap tersedia di `Ajukan Cepat` Beranda
+/// dan di masing-masing halaman daftar.
 class _ServicesTab extends ConsumerWidget {
-  const _ServicesTab({
-    required this.hasEmployee,
-    required this.canApproveTeam,
-  });
+  const _ServicesTab({required this.hasEmployee});
 
   final bool hasEmployee;
-  final bool canApproveTeam;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.colors;
-    final approvalsAsync =
-        canApproveTeam ? ref.watch(approvalsQueueProvider) : null;
+    final leavesAsync =
+        hasEmployee ? ref.watch(leavesOverviewProvider) : null;
+    final overtimesAsync =
+        hasEmployee ? ref.watch(overtimesListProvider) : null;
+    final reimbursementsAsync =
+        hasEmployee ? ref.watch(reimbursementsOverviewProvider) : null;
+    final loansAsync = hasEmployee ? ref.watch(loansListProvider) : null;
 
-    if (!hasEmployee && !canApproveTeam) {
+    if (!hasEmployee) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -1059,7 +1954,7 @@ class _ServicesTab extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                'Akun ini belum terhubung ke profil karyawan sehingga layanan ESS belum tersedia.',
+                'Akun ini belum terhubung ke profil karyawan sehingga layanan ESS belum tersedia. Persetujuan tim dapat diakses langsung dari tab Beranda.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.mutedForeground,
                 ),
@@ -1071,242 +1966,346 @@ class _ServicesTab extends ConsumerWidget {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 114),
-      children: [
-        if (canApproveTeam) ...[
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 10),
-            child: Text(
-              'Manajemen Tim',
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colors.mutedForeground,
+    final leavesData = leavesAsync?.value;
+    final pendingLeaves =
+        leavesData?.requests.where((r) => r.canCancel).length ?? 0;
+    final leaveBalance = leavesData?.balance;
+    final leaveProgress =
+        (leaveBalance != null && leaveBalance.totalAvailable > 0)
+            ? (leaveBalance.remainingDays / leaveBalance.totalAvailable)
+                .clamp(0.0, 1.0)
+            : null;
+
+    final overtimes = overtimesAsync?.value ?? const [];
+    final pendingOvertimes = overtimes.where((r) => r.canCancel).length;
+    final approvedOvertimeMinutes = overtimes
+        .where((r) => r.status == 'approved')
+        .fold<int>(
+          0,
+          (sum, r) => sum + (r.approvedMinutes ?? r.durationMinutes),
+        );
+
+    final reimData = reimbursementsAsync?.value;
+    final pendingClaims =
+        reimData?.claims.where((c) => c.canCancel).length ?? 0;
+    final reimCategoryCount = reimData?.categories.length ?? 0;
+
+    final loans = loansAsync?.value ?? const [];
+    final pendingLoans = loans.where((l) => l.canCancel).length;
+    final activeLoanItems =
+        loans.where((l) => l.status == 'active' || l.status == 'approved');
+    final activeLoans = activeLoanItems.length;
+    final activeRemaining = activeLoanItems.fold<int>(
+      0,
+      (sum, l) => sum + l.remainingAmount,
+    );
+    final activePrincipal = activeLoanItems.fold<int>(
+      0,
+      (sum, l) => sum + l.principalAmount,
+    );
+    final loanPaidProgress = activePrincipal > 0
+        ? ((activePrincipal - activeRemaining) / activePrincipal)
+            .clamp(0.0, 1.0)
+        : null;
+
+    return AppRefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(leavesOverviewProvider);
+        ref.invalidate(overtimesListProvider);
+        ref.invalidate(reimbursementsOverviewProvider);
+        ref.invalidate(loansListProvider);
+        await Future.wait([
+          ref
+              .read(leavesOverviewProvider.future)
+              .then<Object?>((_) => null)
+              .catchError((_) => null),
+          ref
+              .read(overtimesListProvider.future)
+              .then<Object?>((_) => null)
+              .catchError((_) => null),
+          ref
+              .read(reimbursementsOverviewProvider.future)
+              .then<Object?>((_) => null)
+              .catchError((_) => null),
+          ref
+              .read(loansListProvider.future)
+              .then<Object?>((_) => null)
+              .catchError((_) => null),
+        ]);
+      },
+      child: ListView(
+        physics: appRefreshPhysics,
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 114),
+        children: [
+          if (hasEmployee) ...[
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 10),
+              child: Text(
+                'Semua Layanan',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.mutedForeground,
+                ),
               ),
             ),
-          ),
-          _ApprovalBannerCard(
-            pendingCount: approvalsAsync?.value?.totalCount,
-            onTap: () => context.push(AppRoutes.approvals),
-          ),
-          const SizedBox(height: 22),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _ServiceBentoCard(
+                      icon: Icons.event_available_rounded,
+                      tintBg: colors.accent,
+                      tintFg: colors.accentForeground,
+                      title: 'Cuti & Izin',
+                      metric: leaveBalance != null
+                          ? 'Sisa ${AppFormatters.daysLabel(leaveBalance.remainingDays)}'
+                          : 'Saldo & delegasi',
+                      badgeText:
+                          pendingLeaves > 0 ? '$pendingLeaves menunggu' : null,
+                      badgeBg: colors.warningBg,
+                      badgeFg: colors.warningFg,
+                      progress: leaveProgress,
+                      progressColor: theme.colorScheme.primary,
+                      reserveProgressSlot: leaveProgress != null,
+                      onTap: () => context.push(AppRoutes.leaves),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _ServiceBentoCard(
+                      icon: Icons.more_time_rounded,
+                      tintBg: colors.infoBg,
+                      tintFg: colors.infoFg,
+                      title: 'Lembur',
+                      metric: approvedOvertimeMinutes > 0
+                          ? '${AppFormatters.durationMinutes(approvedOvertimeMinutes)} disetujui'
+                          : 'Jam & status lembur',
+                      badgeText: pendingOvertimes > 0
+                          ? '$pendingOvertimes menunggu'
+                          : null,
+                      badgeBg: colors.warningBg,
+                      badgeFg: colors.warningFg,
+                      reserveProgressSlot: leaveProgress != null,
+                      onTap: () => context.push(AppRoutes.overtimes),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _ServiceBentoCard(
+                      icon: Icons.receipt_long_rounded,
+                      tintBg: colors.warningBg,
+                      tintFg: colors.warningFg,
+                      title: 'Reimbursement',
+                      metric: reimCategoryCount > 0
+                          ? '$reimCategoryCount plafon kategori'
+                          : 'Plafon & bukti struk',
+                      badgeText:
+                          pendingClaims > 0 ? '$pendingClaims menunggu' : null,
+                      badgeBg: colors.warningBg,
+                      badgeFg: colors.warningFg,
+                      reserveProgressSlot: loanPaidProgress != null,
+                      onTap: () => context.push(AppRoutes.reimbursements),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _ServiceBentoCard(
+                      icon: Icons.account_balance_wallet_outlined,
+                      tintBg: colors.muted,
+                      tintFg: theme.colorScheme.primary,
+                      title: 'Kasbon',
+                      metric: activeRemaining > 0
+                          ? 'Sisa ${AppFormatters.rupiah(activeRemaining)}'
+                          : 'Pengajuan & cicilan',
+                      badgeText: pendingLoans > 0
+                          ? '$pendingLoans menunggu'
+                          : activeLoans > 0
+                              ? 'Aktif'
+                              : null,
+                      badgeBg: pendingLoans > 0
+                          ? colors.warningBg
+                          : colors.successBg,
+                      badgeFg: pendingLoans > 0
+                          ? colors.warningFg
+                          : colors.successFg,
+                      progress: loanPaidProgress,
+                      progressColor: colors.successFg,
+                      reserveProgressSlot: loanPaidProgress != null,
+                      onTap: () => context.push(AppRoutes.loans),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _ServiceBentoCard(
+                      icon: Icons.payments_outlined,
+                      tintBg: colors.successBg,
+                      tintFg: colors.successFg,
+                      title: 'Slip Gaji',
+                      metric: 'Biometrik • disensor',
+                      onTap: () => context.push(AppRoutes.payslips),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _ServiceBentoCard(
+                      icon: Icons.description_outlined,
+                      tintBg: colors.infoBg,
+                      tintFg: colors.infoFg,
+                      title: '1721-A1',
+                      metric: 'Bukti potong PPh 21',
+                      onTap: () => context.push(AppRoutes.bupot),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
-        if (hasEmployee) ...[
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 10),
-            child: Text(
-              'Pengajuan & Waktu',
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colors.mutedForeground,
-              ),
-            ),
-          ),
-          Card(
-            child: Column(
-              children: [
-                _ServiceListRow(
-                  icon: Icons.event_available_rounded,
-                  tintBg: colors.accent,
-                  tintFg: colors.accentForeground,
-                  title: 'Cuti & Izin',
-                  subtitle: 'Saldo cuti, delegasi & lampiran',
-                  onOpenList: () => context.push(AppRoutes.leaves),
-                  onCreateNew: () => context.push(AppRoutes.leaveNew),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 18),
-                  child: Divider(),
-                ),
-                _ServiceListRow(
-                  icon: Icons.more_time_rounded,
-                  tintBg: colors.infoBg,
-                  tintFg: colors.infoFg,
-                  title: 'Lembur',
-                  subtitle: 'Ajukan jam lembur & status persetujuan',
-                  onOpenList: () => context.push(AppRoutes.overtimes),
-                  onCreateNew: () => context.push(AppRoutes.overtimeNew),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 18),
-                  child: Divider(),
-                ),
-                _ServiceListRow(
-                  icon: Icons.receipt_long_rounded,
-                  tintBg: colors.warningBg,
-                  tintFg: colors.warningFg,
-                  title: 'Reimbursement',
-                  subtitle: 'Plafon kategori & bukti struk',
-                  onOpenList: () => context.push(AppRoutes.reimbursements),
-                  onCreateNew: () => context.push(AppRoutes.reimbursementNew),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 10),
-            child: Text(
-              'Finansial Pribadi',
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colors.mutedForeground,
-              ),
-            ),
-          ),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 6,
-                  ),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.vertical(top: Radius.circular(24)),
-                  ),
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colors.successBg,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      Icons.payments_outlined,
-                      color: colors.successFg,
-                      size: 20,
-                    ),
-                  ),
-                  title: const Text(
-                    'Slip Gaji',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle:
-                      const Text('Akses owner-only dengan sensor nominal'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push(AppRoutes.payslips),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 18),
-                  child: Divider(),
-                ),
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 6,
-                  ),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.vertical(bottom: Radius.circular(24)),
-                  ),
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colors.muted,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      Icons.account_balance_wallet_outlined,
-                      color: theme.colorScheme.primary,
-                      size: 20,
-                    ),
-                  ),
-                  title: const Text(
-                    'Kasbon & Pinjaman',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle:
-                      const Text('Ajukan kasbon & pantau jadwal cicilan'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push(AppRoutes.loans),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
+      ),
     );
   }
 }
 
-class _ServiceListRow extends StatelessWidget {
-  const _ServiceListRow({
+class _ServiceBentoCard extends StatelessWidget {
+  const _ServiceBentoCard({
     required this.icon,
     required this.tintBg,
     required this.tintFg,
     required this.title,
-    required this.subtitle,
-    required this.onOpenList,
-    required this.onCreateNew,
+    required this.metric,
+    this.badgeText,
+    this.badgeBg,
+    this.badgeFg,
+    this.progress,
+    this.progressColor,
+    this.reserveProgressSlot = false,
+    required this.onTap,
   });
 
   final IconData icon;
   final Color tintBg;
   final Color tintFg;
   final String title;
-  final String subtitle;
-  final VoidCallback onOpenList;
-  final VoidCallback onCreateNew;
+  final String metric;
+  final String? badgeText;
+  final Color? badgeBg;
+  final Color? badgeFg;
+  final double? progress;
+  final Color? progressColor;
+  final bool reserveProgressSlot;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
 
-    return InkWell(
-      onTap: onOpenList,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(
-                color: tintBg,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(icon, color: tintFg, size: 22),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 136),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: tintBg,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(icon, color: tintFg, size: 22),
                     ),
+                    const Spacer(),
+                    if (badgeText != null)
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: badgeBg ?? colors.muted,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            badgeText!,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: badgeFg ?? colors.mutedForeground,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 10,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                    else
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: colors.mutedForeground.withValues(alpha: 0.7),
+                      ),
+                  ],
+                ),
+                const Spacer(),
+                const SizedBox(height: 16),
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.2,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.mutedForeground,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  metric,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.mutedForeground,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (progress != null || reserveProgressSlot) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: progress ?? 0.0,
+                      minHeight: 4.5,
+                      backgroundColor: progress != null
+                          ? colors.muted
+                          : Colors.transparent,
+                      color: progressColor ?? theme.colorScheme.primary,
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-            const SizedBox(width: 8),
-            FilledButton.tonal(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(44, 36),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                backgroundColor: colors.muted,
-                foregroundColor: theme.colorScheme.primary,
-                shape: const StadiumBorder(),
-                textStyle: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              onPressed: onCreateNew,
-              child: const Text('+ Ajukan'),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -1325,10 +2324,10 @@ class _ProfileTab extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = context.colors;
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () => ref.read(authControllerProvider.notifier).refreshMe(),
       child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: appRefreshPhysics,
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 114),
         children: [
           Column(
