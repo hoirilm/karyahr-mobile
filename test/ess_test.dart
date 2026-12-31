@@ -257,6 +257,12 @@ void main() {
     expect(find.text('10'), findsOneWidget);
     expect(find.text('Menunggu Atasan'), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.text('Batalkan'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Batalkan'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Batalkan'));

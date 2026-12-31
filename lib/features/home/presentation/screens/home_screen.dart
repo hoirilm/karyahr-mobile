@@ -2008,6 +2008,9 @@ class _ServicesTab extends ConsumerWidget {
             .clamp(0.0, 1.0)
         : null;
 
+    final totalPending =
+        pendingLeaves + pendingOvertimes + pendingClaims + pendingLoans;
+
     return AppRefreshIndicator(
       onRefresh: () async {
         ref.invalidate(leavesOverviewProvider);
@@ -2038,14 +2041,81 @@ class _ServicesTab extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 114),
         children: [
           if (hasEmployee) ...[
+            // Live status strip for quick glance
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: totalPending > 0 ? colors.warningBg : colors.accent,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: (totalPending > 0
+                          ? colors.warningFg
+                          : colors.accentForeground)
+                      .withValues(alpha: 0.14),
+                  width: 0.8,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: (totalPending > 0
+                              ? colors.warningFg
+                              : colors.accentForeground)
+                          .withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      totalPending > 0
+                          ? Icons.hourglass_top_rounded
+                          : Icons.verified_outlined,
+                      size: 15,
+                      color: totalPending > 0
+                          ? colors.warningFg
+                          : colors.accentForeground,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      totalPending > 0
+                          ? '$totalPending pengajuan Anda sedang menunggu proses'
+                          : 'Tidak ada pengajuan tertunda saat ini',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: totalPending > 0
+                            ? colors.warningFg
+                            : colors.accentForeground,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
             Padding(
               padding: const EdgeInsets.only(left: 4, bottom: 10),
-              child: Text(
-                'Semua Layanan',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: colors.mutedForeground,
-                ),
+              child: Row(
+                children: [
+                  Text(
+                    'Semua Layanan',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '6 modul',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.mutedForeground.withValues(alpha: 0.8),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
             IntrinsicHeight(
@@ -2054,12 +2124,17 @@ class _ServicesTab extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: _ServiceBentoCard(
+                      index: 0,
                       icon: Icons.event_available_rounded,
+                      watermarkIcon: Icons.beach_access_rounded,
                       tintBg: colors.accent,
                       tintFg: colors.accentForeground,
                       title: 'Cuti & Izin',
+                      highlightValue: leaveBalance != null
+                          ? AppFormatters.daysLabel(leaveBalance.remainingDays)
+                          : null,
                       metric: leaveBalance != null
-                          ? 'Sisa ${AppFormatters.daysLabel(leaveBalance.remainingDays)}'
+                          ? 'Sisa kuota tahun ini'
                           : 'Saldo & delegasi',
                       badgeText:
                           pendingLeaves > 0 ? '$pendingLeaves menunggu' : null,
@@ -2074,13 +2149,20 @@ class _ServicesTab extends ConsumerWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _ServiceBentoCard(
+                      index: 1,
                       icon: Icons.more_time_rounded,
+                      watermarkIcon: Icons.schedule_rounded,
                       tintBg: colors.infoBg,
                       tintFg: colors.infoFg,
                       title: 'Lembur',
+                      highlightValue: approvedOvertimeMinutes > 0
+                          ? AppFormatters.durationMinutes(
+                              approvedOvertimeMinutes,
+                            )
+                          : null,
                       metric: approvedOvertimeMinutes > 0
-                          ? '${AppFormatters.durationMinutes(approvedOvertimeMinutes)} disetujui'
-                          : 'Jam & status lembur',
+                          ? 'Total disetujui'
+                          : 'Catat jam & status',
                       badgeText: pendingOvertimes > 0
                           ? '$pendingOvertimes menunggu'
                           : null,
@@ -2100,12 +2182,17 @@ class _ServicesTab extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: _ServiceBentoCard(
+                      index: 2,
                       icon: Icons.receipt_long_rounded,
+                      watermarkIcon: Icons.receipt_rounded,
                       tintBg: colors.warningBg,
                       tintFg: colors.warningFg,
                       title: 'Reimbursement',
+                      highlightValue: reimCategoryCount > 0
+                          ? '$reimCategoryCount Kategori'
+                          : null,
                       metric: reimCategoryCount > 0
-                          ? '$reimCategoryCount plafon kategori'
+                          ? 'Plafon aktif tersedia'
                           : 'Plafon & bukti struk',
                       badgeText:
                           pendingClaims > 0 ? '$pendingClaims menunggu' : null,
@@ -2118,13 +2205,18 @@ class _ServicesTab extends ConsumerWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _ServiceBentoCard(
+                      index: 3,
                       icon: Icons.account_balance_wallet_outlined,
+                      watermarkIcon: Icons.account_balance_rounded,
                       tintBg: colors.muted,
                       tintFg: theme.colorScheme.primary,
                       title: 'Kasbon',
+                      highlightValue: activeRemaining > 0
+                          ? AppFormatters.rupiah(activeRemaining)
+                          : null,
                       metric: activeRemaining > 0
-                          ? 'Sisa ${AppFormatters.rupiah(activeRemaining)}'
-                          : 'Pengajuan & cicilan',
+                          ? 'Sisa cicilan aktif'
+                          : 'Tanpa cicilan aktif',
                       badgeText: pendingLoans > 0
                           ? '$pendingLoans menunggu'
                           : activeLoans > 0
@@ -2152,22 +2244,29 @@ class _ServicesTab extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: _ServiceBentoCard(
+                      index: 4,
                       icon: Icons.payments_outlined,
+                      watermarkIcon: Icons.savings_outlined,
                       tintBg: colors.successBg,
                       tintFg: colors.successFg,
                       title: 'Slip Gaji',
-                      metric: 'Biometrik • disensor',
+                      highlightValue: 'Rp •••••••',
+                      metric: 'Terlindungi biometrik',
+                      metricIcon: Icons.lock_outline_rounded,
                       onTap: () => context.push(AppRoutes.payslips),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _ServiceBentoCard(
+                      index: 5,
                       icon: Icons.description_outlined,
+                      watermarkIcon: Icons.verified_user_outlined,
                       tintBg: colors.infoBg,
                       tintFg: colors.infoFg,
                       title: '1721-A1',
-                      metric: 'Bukti potong PPh 21',
+                      highlightValue: 'PPh 21',
+                      metric: 'Bukti potong tahunan',
                       onTap: () => context.push(AppRoutes.bupot),
                     ),
                   ),
@@ -2181,13 +2280,17 @@ class _ServicesTab extends ConsumerWidget {
   }
 }
 
-class _ServiceBentoCard extends StatelessWidget {
+class _ServiceBentoCard extends StatefulWidget {
   const _ServiceBentoCard({
+    required this.index,
     required this.icon,
+    required this.watermarkIcon,
     required this.tintBg,
     required this.tintFg,
     required this.title,
+    this.highlightValue,
     required this.metric,
+    this.metricIcon,
     this.badgeText,
     this.badgeBg,
     this.badgeFg,
@@ -2197,11 +2300,15 @@ class _ServiceBentoCard extends StatelessWidget {
     required this.onTap,
   });
 
+  final int index;
   final IconData icon;
+  final IconData watermarkIcon;
   final Color tintBg;
   final Color tintFg;
   final String title;
+  final String? highlightValue;
   final String metric;
+  final IconData? metricIcon;
   final String? badgeText;
   final Color? badgeBg;
   final Color? badgeFg;
@@ -2211,98 +2318,260 @@ class _ServiceBentoCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_ServiceBentoCard> createState() => _ServiceBentoCardState();
+}
+
+class _ServiceBentoCardState extends State<_ServiceBentoCard> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
+    final isDark = theme.brightness == Brightness.dark;
+    final delayMs = (widget.index * 55).clamp(0, 320);
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 136),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: tintBg,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(icon, color: tintFg, size: 22),
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: 360 + delayMs),
+      curve: Curves.easeOutCubic,
+      builder: (context, anim, child) {
+        return Opacity(
+          opacity: anim.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, (1.0 - anim) * 14.0),
+            child: child,
+          ),
+        );
+      },
+      child: AnimatedScale(
+        scale: _pressed ? 0.96 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(
+                  widget.tintBg.withValues(alpha: isDark ? 0.22 : 0.34),
+                  colors.card,
+                ),
+                colors.card,
+              ],
+            ),
+            border: Border.all(
+              color: _pressed
+                  ? widget.tintFg.withValues(alpha: 0.38)
+                  : colors.border.withValues(alpha: isDark ? 0.45 : 0.28),
+              width: _pressed ? 1.1 : 0.75,
+            ),
+            boxShadow: isDark
+                ? const []
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.045),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
                     ),
-                    const Spacer(),
-                    if (badgeText != null)
-                      Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: badgeBg ?? colors.muted,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            badgeText!,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: badgeFg ?? colors.mutedForeground,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 10,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      )
-                    else
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 18,
-                        color: colors.mutedForeground.withValues(alpha: 0.7),
-                      ),
                   ],
-                ),
-                const Spacer(),
-                const SizedBox(height: 16),
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.2,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  metric,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.mutedForeground,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (progress != null || reserveProgressSlot) ...[
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: progress ?? 0.0,
-                      minHeight: 4.5,
-                      backgroundColor: progress != null
-                          ? colors.muted
-                          : Colors.transparent,
-                      color: progressColor ?? theme.colorScheme.primary,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(23.2),
+            child: Stack(
+              children: [
+                // Subtle decorative watermark icon in bottom-right
+                Positioned(
+                  right: -12,
+                  bottom: -14,
+                  child: IgnorePointer(
+                    child: Transform.rotate(
+                      angle: -0.22,
+                      child: Icon(
+                        widget.watermarkIcon,
+                        size: 74,
+                        color: widget.tintFg
+                            .withValues(alpha: isDark ? 0.07 : 0.06),
+                      ),
                     ),
                   ),
-                ],
+                ),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      widget.onTap();
+                    },
+                    onHighlightChanged: _setPressed,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 148),
+                      child: Padding(
+                        padding: const EdgeInsets.all(15),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: widget.tintBg,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color:
+                                          widget.tintFg.withValues(alpha: 0.10),
+                                      width: 0.7,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    widget.icon,
+                                    color: widget.tintFg,
+                                    size: 21,
+                                  ),
+                                ),
+                                const Spacer(),
+                                if (widget.badgeText != null)
+                                  Flexible(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: widget.badgeBg ?? colors.muted,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: (widget.badgeFg ??
+                                                  colors.mutedForeground)
+                                              .withValues(alpha: 0.22),
+                                          width: 0.7,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        widget.badgeText!,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                          color: widget.badgeFg ??
+                                              colors.mutedForeground,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 9.5,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Container(
+                                    width: 26,
+                                    height: 26,
+                                    decoration: BoxDecoration(
+                                      color: colors.muted
+                                          .withValues(alpha: isDark ? 0.55 : 0.75),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 13,
+                                      color: colors.mutedForeground,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const Spacer(),
+                            const SizedBox(height: 14),
+                            Text(
+                              widget.title,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.2,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (widget.highlightValue != null) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                widget.highlightValue!,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                  color: widget.tintFg,
+                                  letterSpacing: -0.2,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                if (widget.metricIcon != null) ...[
+                                  Icon(
+                                    widget.metricIcon,
+                                    size: 11.5,
+                                    color: colors.mutedForeground,
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Expanded(
+                                  child: Text(
+                                    widget.metric,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.mutedForeground,
+                                      fontSize: 10.5,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (widget.progress != null ||
+                                widget.reserveProgressSlot) ...[
+                              const SizedBox(height: 8),
+                              TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                  begin: 0.0,
+                                  end: widget.progress ?? 0.0,
+                                ),
+                                duration: const Duration(milliseconds: 650),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, value, _) {
+                                  return ClipRRect(
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: LinearProgressIndicator(
+                                      value: value,
+                                      minHeight: 4.5,
+                                      backgroundColor: widget.progress != null
+                                          ? colors.muted
+                                          : Colors.transparent,
+                                      color: widget.progressColor ??
+                                          theme.colorScheme.primary,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

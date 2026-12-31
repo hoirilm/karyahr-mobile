@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +6,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
+import '../../../../core/widgets/screen_hero_card.dart';
 import '../../../../core/widgets/secure_attachment_preview.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../../data/models/attendance_models.dart';
@@ -44,42 +46,6 @@ class _AttendanceHistoryTabState extends ConsumerState<AttendanceHistoryTab> {
         physics: appRefreshPhysics,
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 114),
         children: [
-          Card(
-            shape: const StadiumBorder(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => ref
-                        .read(selectedHistoryMonthProvider.notifier)
-                        .shiftMonth(-1),
-                    tooltip: 'Bulan sebelumnya',
-                    icon: const Icon(Icons.chevron_left_rounded),
-                  ),
-                  Expanded(
-                    child: Text(
-                      AppFormatters.monthLabel(month),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: canGoNext
-                        ? () => ref
-                            .read(selectedHistoryMonthProvider.notifier)
-                            .shiftMonth(1)
-                        : null,
-                    tooltip: 'Bulan berikutnya',
-                    icon: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
           historyAsync.when(
             loading: () => const SkeletonCardList(
               shrinkWrap: true,
@@ -91,39 +57,81 @@ class _AttendanceHistoryTabState extends ConsumerState<AttendanceHistoryTab> {
               final message = error is ApiException
                   ? error.message
                   : 'Gagal memuat riwayat absensi.';
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.error_outline_rounded,
-                        size: 32,
-                        color: theme.colorScheme.error,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        message,
-                        style: theme.textTheme.bodyMedium,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 14),
-                      OutlinedButton.icon(
-                        onPressed: () =>
-                            ref.invalidate(attendanceHistoryProvider(month)),
-                        icon: const Icon(Icons.refresh_rounded),
-                        label: const Text('Coba Lagi'),
-                      ),
-                    ],
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _MonthHeaderCard(
+                    month: month,
+                    canGoNext: canGoNext,
+                    onPrev: () {
+                      HapticFeedback.selectionClick();
+                      ref
+                          .read(selectedHistoryMonthProvider.notifier)
+                          .shiftMonth(-1);
+                    },
+                    onNext: canGoNext
+                        ? () {
+                            HapticFeedback.selectionClick();
+                            ref
+                                .read(selectedHistoryMonthProvider.notifier)
+                                .shiftMonth(1);
+                          }
+                        : null,
                   ),
-                ),
+                  const SizedBox(height: 14),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 32,
+                            color: theme.colorScheme.error,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            message,
+                            style: theme.textTheme.bodyMedium,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 14),
+                          OutlinedButton.icon(
+                            onPressed: () => ref
+                                .invalidate(attendanceHistoryProvider(month)),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Coba Lagi'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               );
             },
             data: (history) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _HistorySummaryCard(history: history),
-                const SizedBox(height: 12),
+                _HistoryHeroCard(
+                  month: month,
+                  canGoNext: canGoNext,
+                  history: history,
+                  onPrev: () {
+                    HapticFeedback.selectionClick();
+                    ref
+                        .read(selectedHistoryMonthProvider.notifier)
+                        .shiftMonth(-1);
+                  },
+                  onNext: canGoNext
+                      ? () {
+                          HapticFeedback.selectionClick();
+                          ref
+                              .read(selectedHistoryMonthProvider.notifier)
+                              .shiftMonth(1);
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 14),
                 SegmentedButton<bool>(
                   segments: const [
                     ButtonSegment(
@@ -138,61 +146,70 @@ class _AttendanceHistoryTabState extends ConsumerState<AttendanceHistoryTab> {
                     ),
                   ],
                   selected: {_showCalendar},
-                  onSelectionChanged: (sel) =>
-                      setState(() => _showCalendar = sel.first),
+                  onSelectionChanged: (sel) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _showCalendar = sel.first);
+                  },
                 ),
                 const SizedBox(height: 14),
-                if (_showCalendar)
-                  _MonthlyCalendarCard(
-                    monthKey: month,
-                    records: history.records,
-                    onSelectRecord: (record) => _showRecordDetail(
-                      context,
-                      record: record,
-                      tzAbbr: tzAbbr,
-                    ),
-                  )
-                else if (history.records.isEmpty)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 36,
-                        horizontal: 20,
-                      ),
-                      child: Column(
-                        children: [
-                          Icon(
-                            Icons.event_busy_rounded,
-                            size: 36,
-                            color: colors.mutedForeground,
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            'Belum ada data absensi di bulan ini.',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.mutedForeground,
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 240),
+                  switchInCurve: Curves.easeOutCubic,
+                  child: _showCalendar
+                      ? KeyedSubtree(
+                          key: ValueKey('cal-$month'),
+                          child: _MonthlyCalendarCard(
+                            monthKey: month,
+                            records: history.records,
+                            onSelectRecord: (record) => _showRecordDetail(
+                              context,
+                              record: record,
+                              tzAbbr: tzAbbr,
                             ),
-                            textAlign: TextAlign.center,
                           ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  ...history.records.map(
-                    (record) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _RecordCard(
-                        record: record,
-                        tzAbbr: tzAbbr,
-                        onTap: () => _showRecordDetail(
-                          context,
-                          record: record,
-                          tzAbbr: tzAbbr,
-                        ),
-                      ),
-                    ),
-                  ),
+                        )
+                      : history.records.isEmpty
+                          ? BalancedEmptyCard(
+                              key: ValueKey('empty-$month'),
+                              icon: Icons.event_busy_rounded,
+                              tintBg: colors.accent,
+                              tintFg: colors.accentForeground,
+                              title: 'Belum Ada Riwayat Absensi',
+                              description:
+                                  'Catatan jam masuk, pulang, dan durasi kerja untuk ${AppFormatters.monthLabel(month)} akan tampil di sini setelah Anda melakukan Clock-In dari tab Beranda.',
+                            )
+                          : Column(
+                              key: ValueKey(
+                                'list-$month-${history.records.length}',
+                              ),
+                              children: List.generate(
+                                history.records.length,
+                                (index) {
+                                  final record = history.records[index];
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: StaggeredEntrance(
+                                      index: index,
+                                      child: PressableScale(
+                                        child: _RecordCard(
+                                          record: record,
+                                          tzAbbr: tzAbbr,
+                                          onTap: () {
+                                            HapticFeedback.selectionClick();
+                                            _showRecordDetail(
+                                              context,
+                                              record: record,
+                                              tzAbbr: tzAbbr,
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                ),
               ],
             ),
           ),
@@ -215,7 +232,7 @@ class _AttendanceHistoryTabState extends ConsumerState<AttendanceHistoryTab> {
       isScrollControlled: true,
       backgroundColor: colors.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (context) => SafeArea(
         child: Padding(
@@ -376,71 +393,47 @@ class _AttendanceHistoryTabState extends ConsumerState<AttendanceHistoryTab> {
   }
 }
 
-class _HistorySummaryCard extends StatelessWidget {
-  const _HistorySummaryCard({required this.history});
+class _MonthHeaderCard extends StatelessWidget {
+  const _MonthHeaderCard({
+    required this.month,
+    required this.canGoNext,
+    required this.onPrev,
+    this.onNext,
+  });
 
-  final AttendanceHistoryResponse history;
+  final String month;
+  final bool canGoNext;
+  final VoidCallback onPrev;
+  final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = context.colors;
-
     return Card(
+      shape: const StadiumBorder(),
       child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _SummaryStat(
-                    label: 'Hadir',
-                    value: '${history.presentCount}',
-                    color: colors.successFg,
-                    bg: colors.successBg,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _SummaryStat(
-                    label: 'Terlambat',
-                    value: '${history.lateCount}',
-                    color: colors.warningFg,
-                    bg: colors.warningBg,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _SummaryStat(
-                    label: 'WFA',
-                    value: '${history.wfaCount}',
-                    color: colors.infoFg,
-                    bg: colors.infoBg,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _SummaryStat(
-                    label: 'Tinjauan',
-                    value: '${history.reviewCount}',
-                    color: colors.mutedForeground,
-                    bg: colors.muted,
-                  ),
-                ),
-              ],
+            IconButton(
+              onPressed: onPrev,
+              tooltip: 'Bulan sebelumnya',
+              icon: const Icon(Icons.chevron_left_rounded),
             ),
-            if (history.totalWorkMinutes > 0) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Total jam kerja bulan ini: ${AppFormatters.durationMinutes(history.totalWorkMinutes)}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.mutedForeground,
-                  fontWeight: FontWeight.w500,
+            Expanded(
+              child: Text(
+                AppFormatters.monthLabel(month),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
+                textAlign: TextAlign.center,
               ),
-            ],
+            ),
+            IconButton(
+              onPressed: onNext,
+              tooltip: 'Bulan berikutnya',
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
           ],
         ),
       ),
@@ -448,45 +441,164 @@ class _HistorySummaryCard extends StatelessWidget {
   }
 }
 
-class _SummaryStat extends StatelessWidget {
-  const _SummaryStat({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.bg,
+class _HistoryHeroCard extends StatelessWidget {
+  const _HistoryHeroCard({
+    required this.month,
+    required this.canGoNext,
+    required this.history,
+    required this.onPrev,
+    this.onNext,
   });
 
-  final String label;
-  final String value;
-  final Color color;
-  final Color bg;
+  final String month;
+  final bool canGoNext;
+  final AttendanceHistoryResponse history;
+  final VoidCallback onPrev;
+  final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final attendedTotal =
+        history.presentCount + history.lateCount + history.wfaCount;
+
+    return ScreenHeroCard(
+      watermarkIcon: Icons.calendar_month_rounded,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.14),
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(38, 38),
+                ),
+                onPressed: onPrev,
+                tooltip: 'Bulan sebelumnya',
+                icon: const Icon(Icons.chevron_left_rounded, size: 20),
+              ),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      AppFormatters.monthLabel(month),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.2,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    Text(
+                      history.totalWorkMinutes > 0
+                          ? '$attendedTotal hari hadir • ${AppFormatters.durationMinutes(history.totalWorkMinutes)}'
+                          : '$attendedTotal hari hadir bulan ini',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        fontSize: 10.5,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white
+                      .withValues(alpha: canGoNext ? 0.14 : 0.06),
+                  foregroundColor: Colors.white,
+                  disabledForegroundColor:
+                      Colors.white.withValues(alpha: 0.35),
+                  minimumSize: const Size(38, 38),
+                ),
+                onPressed: onNext,
+                tooltip: 'Bulan berikutnya',
+                icon: const Icon(Icons.chevron_right_rounded, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _HeroMiniStat(
+                  label: 'Hadir',
+                  value: '${history.presentCount}',
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: _HeroMiniStat(
+                  label: 'Terlambat',
+                  value: '${history.lateCount}',
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: _HeroMiniStat(
+                  label: 'WFA',
+                  value: '${history.wfaCount}',
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: _HeroMiniStat(
+                  label: 'Tinjauan',
+                  value: '${history.reviewCount}',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroMiniStat extends StatelessWidget {
+  const _HeroMiniStat({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
+        color: Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.14),
+          width: 0.7,
+        ),
       ),
       child: Column(
         children: [
           Text(
             value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 1),
           Text(
             label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: color,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.76),
+              fontSize: 9.5,
               fontWeight: FontWeight.w600,
             ),
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ],
@@ -511,57 +623,74 @@ class _RecordCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = context.colors;
 
+    final (Color iconBg, Color iconFg, IconData icon) = switch (record.status) {
+      'present' => (
+          colors.successBg,
+          colors.successFg,
+          Icons.check_circle_outline_rounded,
+        ),
+      'late' => (
+          colors.warningBg,
+          colors.warningFg,
+          Icons.schedule_rounded,
+        ),
+      'wfa' => (
+          colors.infoBg,
+          colors.infoFg,
+          Icons.home_work_outlined,
+        ),
+      _ => (
+          colors.muted,
+          colors.mutedForeground,
+          Icons.event_note_outlined,
+        ),
+    };
+
     return Card(
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(24),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(icon, size: 18, color: iconFg),
+                  ),
+                  const SizedBox(width: 11),
                   Expanded(
                     child: Text(
                       AppFormatters.dateShortWithDay(record.workDate),
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.1,
                       ),
                     ),
                   ),
                   AttendanceStatusBadge(status: record.status),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 11),
               Row(
                 children: [
-                  Icon(
-                    Icons.login_rounded,
-                    size: 16,
-                    color: colors.successFg,
+                  MetaPill(
+                    icon: Icons.login_rounded,
+                    label:
+                        '${AppFormatters.isoClockTime(record.clockInAt)} $tzAbbr',
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${AppFormatters.isoClockTime(record.clockInAt)} $tzAbbr',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Icon(
-                    Icons.logout_rounded,
-                    size: 16,
-                    color: colors.mutedForeground,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${AppFormatters.isoClockTime(record.clockOutAt)} $tzAbbr',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                  const SizedBox(width: 6),
+                  MetaPill(
+                    icon: Icons.logout_rounded,
+                    label:
+                        '${AppFormatters.isoClockTime(record.clockOutAt)} $tzAbbr',
                   ),
                   const Spacer(),
                   if (record.workMinutes > 0)
@@ -569,7 +698,7 @@ class _RecordCard extends StatelessWidget {
                       AppFormatters.durationMinutes(record.workMinutes),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: colors.mutedForeground,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                 ],

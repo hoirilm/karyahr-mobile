@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,7 @@ import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/approval_timeline.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/screen_hero_card.dart';
 import '../../../../core/widgets/secure_attachment_preview.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../../../../core/widgets/status_filter_bar.dart';
@@ -27,6 +29,7 @@ class ReimbursementsScreen extends ConsumerStatefulWidget {
 
 class _ReimbursementsScreenState extends ConsumerState<ReimbursementsScreen> {
   String _statusFilter = 'all';
+  bool _showPlafonDetails = false;
 
   bool _matchesFilter(String status) {
     return switch (_statusFilter) {
@@ -75,7 +78,10 @@ class _ReimbursementsScreenState extends ConsumerState<ReimbursementsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Reimbursement')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push(AppRoutes.reimbursementNew),
+        onPressed: () {
+          HapticFeedback.lightImpact();
+          context.push(AppRoutes.reimbursementNew);
+        },
         icon: const Icon(Icons.add_rounded),
         label: const Text('Ajukan'),
       ),
@@ -110,66 +116,262 @@ class _ReimbursementsScreenState extends ConsumerState<ReimbursementsScreen> {
             ),
           ),
         ),
-        data: (overview) => AppRefreshIndicator(
+        data: (overview) {
+          final pendingCount = overview.claims
+              .where(
+                (e) =>
+                    e.status == 'pending_manager' ||
+                    e.status == 'pending_finance',
+              )
+              .length;
+          final monthlyCategories =
+              overview.categories.where((c) => c.monthlyLimit != null);
+          final totalMonthlyLimit = monthlyCategories.fold<int>(
+            0,
+            (sum, c) => sum + c.monthlyLimit!,
+          );
+          final totalMonthlyUsed = monthlyCategories.fold<int>(
+            0,
+            (sum, c) => sum + c.monthlyUsed,
+          );
+          final totalMonthlyRemaining =
+              (totalMonthlyLimit - totalMonthlyUsed).clamp(0, totalMonthlyLimit);
+          final hasMonthlySummary = totalMonthlyLimit > 0;
+          final annualUsedTotal = overview.categories.fold<int>(
+            0,
+            (sum, c) => sum + c.annualUsed,
+          );
+
+          return AppRefreshIndicator(
           onRefresh: () async {
             ref.invalidate(reimbursementsOverviewProvider);
             await ref.read(reimbursementsOverviewProvider.future);
           },
           child: ListView(
             physics: appRefreshPhysics,
-            padding: const EdgeInsets.fromLTRB(0, 8, 0, 96),
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 98),
             children: [
-              if (overview.categories.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ScreenHeroCard(
+                  watermarkIcon: Icons.receipt_long_rounded,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Plafon Kategori',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: const Icon(
+                              Icons.receipt_long_rounded,
+                              size: 16,
+                              color: Color(0xFF9FE8DB),
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              hasMonthlySummary
+                                  ? 'Sisa Plafon Bulan Ini'
+                                  : 'Total Terpakai Tahun Ini',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.90),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          if (pendingCount > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF6C768)
+                                    .withValues(alpha: 0.24),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: const Color(0xFFF6C768)
+                                      .withValues(alpha: 0.45),
+                                  width: 0.7,
+                                ),
+                              ),
+                              child: Text(
+                                '$pendingCount menunggu',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: const Color(0xFFFFE4A3),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        AppFormatters.rupiah(
+                          hasMonthlySummary
+                              ? totalMonthlyRemaining
+                              : annualUsedTotal,
+                        ),
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.6,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      if (overview.categories.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Divider(
+                          height: 1,
+                          color: Colors.white.withValues(alpha: 0.14),
+                        ),
+                        const SizedBox(height: 4),
+                        Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(
+                                () => _showPlafonDetails = !_showPlafonDetails,
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    _showPlafonDetails
+                                        ? 'Sembunyikan detail plafon'
+                                        : 'Detail plafon (${overview.categories.length} kategori)',
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.88),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  AnimatedRotation(
+                                    turns: _showPlafonDetails ? 0.5 : 0.0,
+                                    duration: const Duration(milliseconds: 220),
+                                    curve: Curves.easeOutCubic,
+                                    child: Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      size: 18,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.82),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                      Text(
-                        '${overview.categories.length} kategori • Geser →',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.mutedForeground,
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: _showPlafonDetails
+                              ? Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Column(
+                                    children: List.generate(
+                                      (overview.categories.length / 2).ceil(),
+                                      (rowIndex) {
+                                        final leftIdx = rowIndex * 2;
+                                        final rightIdx = leftIdx + 1;
+                                        final hasRight = rightIdx <
+                                            overview.categories.length;
+                                        final leftCat =
+                                            overview.categories[leftIdx];
+                                        return Padding(
+                                          padding: EdgeInsets.only(
+                                            bottom: rightIdx <
+                                                    overview.categories.length -
+                                                        1
+                                                ? 8
+                                                : 0,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: _HeroCategoryTile(
+                                                  category: leftCat,
+                                                  onTap: () {
+                                                    HapticFeedback
+                                                        .selectionClick();
+                                                    _showCategoryDetail(
+                                                      context,
+                                                      leftCat,
+                                                    );
+                                                  },
+                                                ),
+                                              ),
+                                              if (hasRight) ...[
+                                                const SizedBox(width: 8),
+                                                Expanded(
+                                                  child: _HeroCategoryTile(
+                                                    category: overview
+                                                        .categories[rightIdx],
+                                                    onTap: () {
+                                                      HapticFeedback
+                                                          .selectionClick();
+                                                      _showCategoryDetail(
+                                                        context,
+                                                        overview.categories[
+                                                            rightIdx],
+                                                      );
+                                                    },
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox(width: double.infinity),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 122,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: overview.categories.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (_, index) {
-                      final cat = overview.categories[index];
-                      return SizedBox(
-                        width: 238,
-                        child: _CategoryLimitCard(
-                          category: cat,
-                          onTap: () => _showCategoryDetail(context, cat),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 18),
-              ],
+              ),
+              const SizedBox(height: 20),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  'Riwayat Klaim',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Row(
+                  children: [
+                    Text(
+                      'Riwayat Klaim',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (overview.claims.isNotEmpty)
+                      Text(
+                        '${overview.claims.length} total',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.mutedForeground,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 10),
@@ -177,7 +379,10 @@ class _ReimbursementsScreenState extends ConsumerState<ReimbursementsScreen> {
                 StatusFilterBar(
                   selected: _statusFilter,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  onSelected: (v) => setState(() => _statusFilter = v),
+                  onSelected: (v) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _statusFilter = v);
+                  },
                   options: [
                     (
                       value: 'all',
@@ -220,77 +425,74 @@ class _ReimbursementsScreenState extends ConsumerState<ReimbursementsScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
               ],
               Builder(
                 builder: (_) {
                   final filtered = overview.claims
                       .where((c) => _matchesFilter(c.status))
                       .toList();
-                  if (filtered.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Card(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 32,
-                            horizontal: 20,
-                          ),
-                          child: Column(
-                            children: [
-                              Icon(
-                                Icons.receipt_long_outlined,
-                                size: 36,
-                                color: colors.mutedForeground,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                overview.claims.isEmpty
-                                    ? 'Belum ada klaim reimbursement.'
-                                    : 'Tidak ada klaim dengan status ini.',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: colors.mutedForeground,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  return Column(
-                    children: filtered
-                        .map(
-                          (claim) => Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                            child: _ClaimCard(
-                              claim: claim,
-                              onViewReceipt: claim.hasReceipt
-                                  ? () => showSecureAttachmentSheet(
-                                        context,
-                                        ref,
-                                        title: 'Bukti Struk',
-                                        subtitle:
-                                            '${claim.merchant} • ${AppFormatters.rupiah(claim.amount)}',
-                                        attachmentId: claim.receiptId,
-                                        mimeType: claim.receiptMime,
-                                        fileName: claim.receiptName,
-                                      )
-                                  : null,
-                              onCancel: claim.canCancel
-                                  ? () => _confirmCancel(context, claim)
+
+                  return AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutCubic,
+                    child: filtered.isEmpty
+                        ? Padding(
+                            key: ValueKey('empty-$_statusFilter'),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: BalancedEmptyCard(
+                              icon: Icons.receipt_long_outlined,
+                              tintBg: colors.warningBg,
+                              tintFg: colors.warningFg,
+                              title: overview.claims.isEmpty
+                                  ? 'Belum Ada Klaim'
+                                  : 'Tidak Ada Hasil',
+                              description: overview.claims.isEmpty
+                                  ? 'Ketuk tombol + Ajukan di pojok kanan bawah untuk mengirim klaim beserta foto struk.'
+                                  : 'Belum ada klaim reimbursement dengan status filter ini.',
+                              steps: overview.claims.isEmpty
+                                  ? const ['Upload Struk', 'Approval', 'Pencairan']
                                   : null,
                             ),
+                          )
+                        : Column(
+                            key: ValueKey(
+                              'list-$_statusFilter-${filtered.length}',
+                            ),
+                            children: List.generate(filtered.length, (index) {
+                              final claim = filtered[index];
+                              return Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                                child: _ClaimCard(
+                                  index: index,
+                                  claim: claim,
+                                  onViewReceipt: claim.hasReceipt
+                                      ? () => showSecureAttachmentSheet(
+                                            context,
+                                            ref,
+                                            title: 'Bukti Struk',
+                                            subtitle:
+                                                '${claim.merchant} • ${AppFormatters.rupiah(claim.amount)}',
+                                            attachmentId: claim.receiptId,
+                                            mimeType: claim.receiptMime,
+                                            fileName: claim.receiptName,
+                                          )
+                                      : null,
+                                  onCancel: claim.canCancel
+                                      ? () => _confirmCancel(context, claim)
+                                      : null,
+                                ),
+                              );
+                            }),
                           ),
-                        )
-                        .toList(),
                   );
                 },
               ),
             ],
           ),
-        ),
+        );
+        },
       ),
     );
   }
@@ -328,8 +530,8 @@ class _ReimbursementsScreenState extends ConsumerState<ReimbursementsScreen> {
                 runSpacing: 6,
                 children: [
                   if (category.requiresReceipt)
-                    Chip(
-                      label: const Text('Wajib struk'),
+                    const Chip(
+                      label: Text('Wajib struk'),
                       visualDensity: VisualDensity.compact,
                     ),
                   Chip(
@@ -439,8 +641,8 @@ class _DetailPlafonRow extends StatelessWidget {
   }
 }
 
-class _CategoryLimitCard extends StatelessWidget {
-  const _CategoryLimitCard({
+class _HeroCategoryTile extends StatelessWidget {
+  const _HeroCategoryTile({
     required this.category,
     required this.onTap,
   });
@@ -450,90 +652,81 @@ class _CategoryLimitCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.colors;
     final progress = category.monthlyProgress ?? category.annualProgress;
     final hasMonthly = category.monthlyLimit != null;
-    final primaryRemaining = hasMonthly
-        ? category.monthlyRemaining!
-        : category.annualRemaining;
+    final remaining =
+        hasMonthly ? category.monthlyRemaining! : category.annualRemaining;
+    final nearLimit = progress != null && progress >= 0.9;
 
-    return Card(
-      margin: EdgeInsets.zero,
+    return Material(
+      color: Colors.white.withValues(alpha: 0.11),
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(24),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: nearLimit
+                  ? const Color(0xFFF6C768).withValues(alpha: 0.48)
+                  : Colors.white.withValues(alpha: 0.14),
+              width: 0.7,
+            ),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
                 children: [
                   Expanded(
                     child: Text(
                       category.name,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.84),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  if (category.requiresReceipt)
-                    Icon(
-                      Icons.receipt_outlined,
-                      size: 14,
-                      color: colors.mutedForeground,
-                    ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    primaryRemaining != null
-                        ? AppFormatters.rupiah(primaryRemaining)
-                        : 'Tanpa Plafon',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    hasMonthly
-                        ? 'Sisa bulan ini • ${AppFormatters.rupiah(category.monthlyLimit!)}'
-                        : category.annualLimit != null
-                            ? 'Sisa tahun ini • ${AppFormatters.rupiah(category.annualLimit!)}'
-                            : 'Terpakai ${AppFormatters.rupiah(category.annualUsed)}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.mutedForeground,
-                      fontSize: 10.5,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 13,
+                    color: Colors.white.withValues(alpha: 0.58),
                   ),
                 ],
               ),
-              if (progress != null)
+              const SizedBox(height: 2),
+              Text(
+                remaining != null
+                    ? AppFormatters.rupiah(remaining)
+                    : 'Tanpa plafon',
+                style: TextStyle(
+                  color: nearLimit ? const Color(0xFFFFE4A3) : Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (progress != null) ...[
+                const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
                   child: LinearProgressIndicator(
                     value: progress,
-                    minHeight: 5,
-                    backgroundColor: colors.muted,
-                    color: progress >= 0.9
-                        ? theme.colorScheme.error
-                        : theme.colorScheme.primary,
+                    minHeight: 3.5,
+                    backgroundColor: Colors.white.withValues(alpha: 0.18),
+                    color: nearLimit
+                        ? const Color(0xFFF6C768)
+                        : const Color(0xFF9FE8DB),
                   ),
-                )
-              else
-                const SizedBox(height: 5),
+                ),
+              ],
             ],
           ),
         ),
@@ -544,11 +737,13 @@ class _CategoryLimitCard extends StatelessWidget {
 
 class _ClaimCard extends StatelessWidget {
   const _ClaimCard({
+    required this.index,
     required this.claim,
     this.onViewReceipt,
     this.onCancel,
   });
 
+  final int index;
   final ReimbursementClaimItem claim;
   final VoidCallback? onViewReceipt;
   final VoidCallback? onCancel;
@@ -557,154 +752,261 @@ class _ClaimCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.colors;
+    final isDark = theme.brightness == Brightness.dark;
+    final errorFg = isDark ? const Color(0xFFFF9CA3) : theme.colorScheme.error;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    final (Color iconBg, Color iconFg, IconData icon) = switch (claim.status) {
+      'approved' || 'paid' => (
+          colors.successBg,
+          colors.successFg,
+          Icons.check_circle_outline_rounded,
+        ),
+      'pending_manager' || 'pending_finance' => (
+          colors.warningBg,
+          colors.warningFg,
+          Icons.hourglass_top_rounded,
+        ),
+      'rejected' => (
+          theme.colorScheme.error.withValues(alpha: isDark ? 0.22 : 0.12),
+          errorFg,
+          Icons.cancel_outlined,
+        ),
+      _ => (
+          colors.muted,
+          colors.mutedForeground,
+          Icons.receipt_outlined,
+        ),
+    };
+
+    return StaggeredEntrance(
+      index: index,
+      child: PressableScale(
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    claim.merchant,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: iconBg,
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Icon(icon, size: 19, color: iconFg),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            claim.merchant,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.1,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            AppFormatters.dateShortWithDay(
+                              claim.transactionDate,
+                            ),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.mutedForeground,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    RequestStatusBadge(status: claim.status),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Text(
+                      AppFormatters.rupiah(claim.effectiveAmount),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    if (claim.isPartiallyApproved) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        AppFormatters.rupiah(claim.amount),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.mutedForeground,
+                          decoration: TextDecoration.lineThrough,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                if (claim.isPartiallyApproved)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      'Disetujui sebagian oleh Finance',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.infoFg,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    MetaPill(
+                      icon: Icons.label_outline_rounded,
+                      label: claim.categoryName,
+                    ),
+                    MetaPill(
+                      icon: Icons.account_balance_outlined,
+                      label: claim.payoutMethodLabel,
+                    ),
+                    if (claim.hasReceipt)
+                      Material(
+                        color: colors.accent,
+                        borderRadius: BorderRadius.circular(999),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            onViewReceipt?.call();
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  claim.isImageReceipt
+                                      ? Icons.receipt_outlined
+                                      : Icons.picture_as_pdf_outlined,
+                                  size: 13,
+                                  color: colors.accentForeground,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  claim.isImageReceipt
+                                      ? 'Lihat struk'
+                                      : 'Struk PDF',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.accentForeground,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 10.5,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 13,
+                                  color: colors.accentForeground,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                RequestStatusBadge(status: claim.status),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
+                const SizedBox(height: 10),
                 Text(
-                  AppFormatters.rupiah(claim.effectiveAmount),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                  claim.description,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.86),
                   ),
                 ),
-                if (claim.isPartiallyApproved) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    AppFormatters.rupiah(claim.amount),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.mutedForeground,
-                      decoration: TextDecoration.lineThrough,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                if (claim.decisionNote != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: colors.infoBg.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: colors.infoFg.withValues(alpha: 0.16),
+                        width: 0.7,
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 14,
+                          color: colors.infoFg,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Catatan: ${claim.decisionNote}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.infoFg,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                  decoration: BoxDecoration(
+                    color: colors.muted.withValues(alpha: isDark ? 0.45 : 0.6),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: ApprovalTimeline(
+                    status: claim.status,
+                    finalStageLabel: 'Finance',
+                    isReimbursement: true,
+                    expectedManagerName: claim.expectedManagerName,
+                    managerApproverName: claim.managerApproverName,
+                    finalApproverName: claim.financeApproverName,
+                  ),
+                ),
+                if (onCancel != null) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: errorFg,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                      ),
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        onCancel?.call();
+                      },
+                      icon: const Icon(Icons.cancel_outlined, size: 17),
+                      label: const Text('Batalkan'),
                     ),
                   ),
                 ],
               ],
             ),
-            if (claim.isPartiallyApproved)
-              Text(
-                'Disetujui sebagian oleh Finance',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.infoFg,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            const SizedBox(height: 4),
-            Text(
-              '${claim.categoryName} • ${AppFormatters.dateShortWithDay(claim.transactionDate)} • ${claim.payoutMethodLabel}',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.mutedForeground,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              claim.description,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.mutedForeground,
-              ),
-            ),
-            if (claim.hasReceipt) ...[
-              const SizedBox(height: 8),
-              InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: onViewReceipt,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.accent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        claim.isImageReceipt
-                            ? Icons.receipt_outlined
-                            : Icons.picture_as_pdf_outlined,
-                        size: 14,
-                        color: colors.accentForeground,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        claim.isImageReceipt ? 'Lihat struk' : 'Struk PDF',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.accentForeground,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 14,
-                        color: colors.accentForeground,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-            if (claim.decisionNote != null) ...[
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: colors.muted,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  'Catatan: ${claim.decisionNote}',
-                  style: theme.textTheme.labelSmall,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            ApprovalTimeline(
-              status: claim.status,
-              finalStageLabel: 'Finance',
-              isReimbursement: true,
-              expectedManagerName: claim.expectedManagerName,
-              managerApproverName: claim.managerApproverName,
-              finalApproverName: claim.financeApproverName,
-            ),
-            if (onCancel != null) ...[
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
-                  ),
-                  onPressed: onCancel,
-                  icon: const Icon(Icons.cancel_outlined, size: 18),
-                  label: const Text('Batalkan'),
-                ),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

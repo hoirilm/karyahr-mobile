@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../../core/widgets/request_status_badge.dart';
+import '../../../../core/widgets/screen_hero_card.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../../../../core/widgets/status_filter_bar.dart';
 import '../../data/loan_repository.dart';
@@ -61,7 +63,7 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
       isScrollControlled: true,
       backgroundColor: colors.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (context) => SafeArea(
         child: Padding(
@@ -73,7 +75,7 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
               Text(
                 'Jadwal Cicilan (${loan.typeLabel})',
                 style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
               const SizedBox(height: 12),
@@ -138,11 +140,16 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
     final loansAsync = ref.watch(loansListProvider);
     final theme = Theme.of(context);
     final colors = context.colors;
+    final isDark = theme.brightness == Brightness.dark;
+    final errorFg = isDark ? const Color(0xFFFF9CA3) : theme.colorScheme.error;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Kasbon & Pinjaman')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push(AppRoutes.loanNew),
+        onPressed: () {
+          HapticFeedback.lightImpact();
+          context.push(AppRoutes.loanNew);
+        },
         icon: const Icon(Icons.add_rounded),
         label: const Text('Ajukan'),
       ),
@@ -177,9 +184,12 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
           ),
         ),
         data: (loans) {
-          final activeRemaining = loans
-              .where((l) => l.status == 'active')
-              .fold(0, (sum, l) => sum + l.remainingAmount);
+          final activeLoans = loans.where((l) => l.status == 'active');
+          final activeCount = activeLoans.length;
+          final activeRemaining =
+              activeLoans.fold<int>(0, (sum, l) => sum + l.remainingAmount);
+          final pendingCount =
+              loans.where((l) => l.status == 'pending').length;
 
           return AppRefreshIndicator(
             onRefresh: () async {
@@ -188,58 +198,111 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
             },
             child: ListView(
               physics: appRefreshPhysics,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 98),
               children: [
-                Card(
-                  color: colors.accent,
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                ScreenHeroCard(
+                  watermarkIcon: Icons.account_balance_rounded,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: const Icon(
+                              Icons.account_balance_wallet_outlined,
+                              size: 16,
+                              color: Color(0xFF9FE8DB),
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Text(
+                            'Sisa Kewajiban Aktif',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: Colors.white.withValues(alpha: 0.90),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        AppFormatters.rupiah(activeRemaining),
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.6,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: HeroStatChip(
+                              label: 'Aktif',
+                              value: '$activeCount pinjaman',
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: HeroStatChip(
+                              label: 'Menunggu',
+                              value: '$pendingCount pengajuan',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Row(
+                    children: [
+                      Text(
+                        'Daftar Pengajuan',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (loans.isNotEmpty)
                         Text(
-                          'Sisa Kewajiban Aktif',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: colors.accentForeground,
+                          '${loans.length} total',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.mutedForeground,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          AppFormatters.rupiah(activeRemaining),
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            color: colors.accentForeground,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Daftar Pengajuan',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                    ],
                   ),
                 ),
                 const SizedBox(height: 10),
                 if (loans.isNotEmpty) ...[
                   StatusFilterBar(
                     selected: _statusFilter,
-                    onSelected: (v) => setState(() => _statusFilter = v),
+                    onSelected: (v) {
+                      HapticFeedback.selectionClick();
+                      setState(() => _statusFilter = v);
+                    },
                     options: [
                       (value: 'all', label: 'Semua', count: loans.length),
                       (
                         value: 'pending',
                         label: 'Menunggu',
-                        count: loans.where((l) => l.status == 'pending').length,
+                        count: pendingCount,
                       ),
                       (
                         value: 'active',
                         label: 'Aktif',
-                        count: loans.where((l) => l.status == 'active').length,
+                        count: activeCount,
                       ),
                       (
                         value: 'paid_off',
@@ -253,7 +316,7 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                 ],
                 Builder(
                   builder: (_) {
@@ -262,163 +325,298 @@ class _LoansScreenState extends ConsumerState<LoansScreen> {
                         : loans
                             .where((l) => l.status == _statusFilter)
                             .toList();
-                    if (filtered.isEmpty) {
-                      return Card(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 32,
-                            horizontal: 20,
-                          ),
-                          child: Column(
-                            children: [
-                              Icon(
-                                Icons.account_balance_wallet_outlined,
-                                size: 36,
-                                color: colors.mutedForeground,
+
+                    return AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      child: filtered.isEmpty
+                          ? BalancedEmptyCard(
+                              key: ValueKey('empty-$_statusFilter'),
+                              icon: Icons.account_balance_wallet_outlined,
+                              tintBg: colors.accent,
+                              tintFg: colors.accentForeground,
+                              title: loans.isEmpty
+                                  ? 'Belum Ada Pinjaman'
+                                  : 'Tidak Ada Hasil',
+                              description: loans.isEmpty
+                                  ? 'Ketuk tombol + Ajukan di pojok kanan bawah untuk mengajukan kasbon atau pinjaman karyawan.'
+                                  : 'Belum ada pengajuan pinjaman dengan status filter ini.',
+                              steps: loans.isEmpty
+                                  ? const ['Isi Form', 'Finance', 'Cicilan']
+                                  : null,
+                            )
+                          : Column(
+                              key: ValueKey(
+                                'list-$_statusFilter-${filtered.length}',
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                loans.isEmpty
-                                    ? 'Belum ada pengajuan kasbon atau pinjaman.'
-                                    : 'Tidak ada pengajuan dengan status ini.',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: colors.mutedForeground,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
-                    return Column(
-                      children: filtered
-                          .map(
-                            (loan) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              '${loan.typeLabel} • ${loan.tenorMonths} bln',
-                                              style: theme.textTheme.titleSmall
-                                                  ?.copyWith(
-                                                fontWeight: FontWeight.w700,
+                              children: List.generate(filtered.length, (index) {
+                                final loan = filtered[index];
+                                final (Color iconBg, Color iconFg, IconData icon) =
+                                    switch (loan.status) {
+                                  'paid_off' => (
+                                      colors.successBg,
+                                      colors.successFg,
+                                      Icons.verified_outlined,
+                                    ),
+                                  'active' => (
+                                      colors.accent,
+                                      colors.accentForeground,
+                                      Icons.account_balance_wallet_outlined,
+                                    ),
+                                  'pending' => (
+                                      colors.warningBg,
+                                      colors.warningFg,
+                                      Icons.hourglass_top_rounded,
+                                    ),
+                                  'rejected' => (
+                                      theme.colorScheme.error.withValues(
+                                        alpha: isDark ? 0.22 : 0.12,
+                                      ),
+                                      errorFg,
+                                      Icons.cancel_outlined,
+                                    ),
+                                  _ => (
+                                      colors.muted,
+                                      colors.mutedForeground,
+                                      Icons.account_balance_wallet_outlined,
+                                    ),
+                                };
+
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: StaggeredEntrance(
+                                    index: index,
+                                    child: PressableScale(
+                                      child: Card(
+                                        clipBehavior: Clip.antiAlias,
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(16),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.all(9),
+                                                    decoration: BoxDecoration(
+                                                      color: iconBg,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        13,
+                                                      ),
+                                                    ),
+                                                    child: Icon(
+                                                      icon,
+                                                      size: 19,
+                                                      color: iconFg,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 11),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          '${loan.typeLabel} • ${loan.tenorMonths} bln',
+                                                          style: theme.textTheme
+                                                              .titleSmall
+                                                              ?.copyWith(
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                            letterSpacing: -0.1,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(height: 2),
+                                                        Text(
+                                                          'Mulai ${AppFormatters.monthLabel(loan.startPeriod)}',
+                                                          style: theme.textTheme
+                                                              .labelSmall
+                                                              ?.copyWith(
+                                                            color: colors
+                                                                .mutedForeground,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  RequestStatusBadge(
+                                                    status: loan.status,
+                                                  ),
+                                                ],
                                               ),
-                                            ),
-                                          ),
-                                          RequestStatusBadge(
-                                            status: loan.status,
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        AppFormatters.rupiah(
-                                          loan.principalAmount,
-                                        ),
-                                        style: theme.textTheme.titleMedium
-                                            ?.copyWith(
-                                          color: theme.colorScheme.primary,
-                                          fontWeight: FontWeight.w700,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'Cicilan ${AppFormatters.rupiah(loan.installmentAmount)}/bln • Mulai ${AppFormatters.monthLabel(loan.startPeriod)}',
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                          color: colors.mutedForeground,
-                                        ),
-                                      ),
-                                      if (loan.status == 'active') ...[
-                                        const SizedBox(height: 8),
-                                        ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          child: LinearProgressIndicator(
-                                            value: loan.paidProgress,
-                                            minHeight: 7,
-                                            backgroundColor: colors.muted,
-                                            color: theme.colorScheme.primary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Sisa ${AppFormatters.rupiah(loan.remainingAmount)}',
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                            color: colors.mutedForeground,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        loan.reason,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                          color: colors.mutedForeground,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      _LoanTimeline(
-                                        status: loan.status,
-                                        approverName: loan.approverName,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.end,
-                                        children: [
-                                          TextButton.icon(
-                                            onPressed: () => _showInstallments(
-                                              context,
-                                              loan,
-                                            ),
-                                            icon: const Icon(
-                                              Icons.calendar_view_month_outlined,
-                                              size: 18,
-                                            ),
-                                            label: const Text('Cicilan'),
-                                          ),
-                                          if (loan.canCancel) ...[
-                                            const SizedBox(width: 4),
-                                            TextButton.icon(
-                                              style: TextButton.styleFrom(
-                                                foregroundColor:
-                                                    theme.colorScheme.error,
+                                              const SizedBox(height: 12),
+                                              Text(
+                                                AppFormatters.rupiah(
+                                                  loan.principalAmount,
+                                                ),
+                                                style: theme
+                                                    .textTheme.titleMedium
+                                                    ?.copyWith(
+                                                  color:
+                                                      theme.colorScheme.primary,
+                                                  fontWeight: FontWeight.w800,
+                                                  fontFeatures: const [
+                                                    FontFeature
+                                                        .tabularFigures(),
+                                                  ],
+                                                ),
                                               ),
-                                              onPressed: () => _confirmCancel(
-                                                context,
-                                                loan,
+                                              const SizedBox(height: 8),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: [
+                                                  MetaPill(
+                                                    icon: Icons.payments_outlined,
+                                                    label:
+                                                        '${AppFormatters.rupiah(loan.installmentAmount)}/bln',
+                                                  ),
+                                                  MetaPill(
+                                                    icon: Icons.timelapse_rounded,
+                                                    label:
+                                                        '${loan.tenorMonths} bulan',
+                                                  ),
+                                                ],
                                               ),
-                                              icon: const Icon(
-                                                Icons.cancel_outlined,
-                                                size: 18,
+                                              if (loan.status == 'active') ...[
+                                                const SizedBox(height: 10),
+                                                TweenAnimationBuilder<double>(
+                                                  tween: Tween<double>(
+                                                    begin: 0.0,
+                                                    end: loan.paidProgress,
+                                                  ),
+                                                  duration: const Duration(
+                                                    milliseconds: 650,
+                                                  ),
+                                                  curve: Curves.easeOutCubic,
+                                                  builder:
+                                                      (context, value, _) =>
+                                                          ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      999,
+                                                    ),
+                                                    child:
+                                                        LinearProgressIndicator(
+                                                      value: value,
+                                                      minHeight: 7,
+                                                      backgroundColor:
+                                                          colors.muted,
+                                                      color: colors.successFg,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  'Sisa ${AppFormatters.rupiah(loan.remainingAmount)}',
+                                                  style: theme
+                                                      .textTheme.labelSmall
+                                                      ?.copyWith(
+                                                    color:
+                                                        colors.mutedForeground,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ],
+                                              const SizedBox(height: 8),
+                                              Text(
+                                                loan.reason,
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                  color: theme
+                                                      .colorScheme.onSurface
+                                                      .withValues(alpha: 0.86),
+                                                ),
                                               ),
-                                              label: const Text('Batalkan'),
-                                            ),
-                                          ],
-                                        ],
+                                              const SizedBox(height: 12),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.fromLTRB(
+                                                  12,
+                                                  12,
+                                                  12,
+                                                  10,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: colors.muted.withValues(
+                                                    alpha: isDark ? 0.45 : 0.6,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                ),
+                                                child: _LoanTimeline(
+                                                  status: loan.status,
+                                                  approverName:
+                                                      loan.approverName,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.end,
+                                                children: [
+                                                  TextButton.icon(
+                                                    onPressed: () {
+                                                      HapticFeedback
+                                                          .selectionClick();
+                                                      _showInstallments(
+                                                        context,
+                                                        loan,
+                                                      );
+                                                    },
+                                                    icon: const Icon(
+                                                      Icons
+                                                          .calendar_view_month_outlined,
+                                                      size: 17,
+                                                    ),
+                                                    label:
+                                                        const Text('Cicilan'),
+                                                  ),
+                                                  if (loan.canCancel) ...[
+                                                    const SizedBox(width: 4),
+                                                    TextButton.icon(
+                                                      style:
+                                                          TextButton.styleFrom(
+                                                        foregroundColor:
+                                                            errorFg,
+                                                      ),
+                                                      onPressed: () {
+                                                        HapticFeedback
+                                                            .lightImpact();
+                                                        _confirmCancel(
+                                                          context,
+                                                          loan,
+                                                        );
+                                                      },
+                                                      icon: const Icon(
+                                                        Icons.cancel_outlined,
+                                                        size: 17,
+                                                      ),
+                                                      label: const Text(
+                                                        'Batalkan',
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
-                                    ],
+                                    ),
                                   ),
-                                ),
-                              ),
+                                );
+                              }),
                             ),
-                          )
-                          .toList(),
                     );
                   },
                 ),
