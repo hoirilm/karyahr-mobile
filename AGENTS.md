@@ -141,3 +141,15 @@ Prefix: `/api/v1`
 2. **Fase 2:** Beranda & Absensi (status hari ini, jam server, Clock-In/Out WFO/WFA, jarak geofence, selfie, anti-mock GPS, riwayat bulanan).
 3. **Fase 3:** Pengajuan ESS (Cuti & izin + delegasi + lampiran, Lembur, Reimbursement + plafon + struk).
 4. **Fase 4:** MSS & Finansial Pribadi (Tab Persetujuan Tim, Slip Gaji owner-only + sensor nominal, Kasbon & cicilan).
+
+---
+
+## 7. Standar Desain & Skill UI/UX Baku (`.agents/skills/`)
+
+Gunakan skill berikut saat membuat, merombak, atau mengaudit UI/UX, copywriting, dan animasi di **KaryaHR**:
+
+1. **`anti-ai-slop`** (`.agents/skills/anti-ai-slop/SKILL.md`) — Larang klise AI (gradien ungu generik, blur-blob berlebih, card soup, duplikasi tombol, copy template); kunci ke token Slate & Ocean Teal / Midnight Slate.
+2. **`impeccable`** (`.agents/skills/impeccable/SKILL.md`) — *Craft*, ritme tipografi/spasi, empty state seimbang, dan rubric audit 5 sumbu.
+3. **`taste-skill`** (`.agents/skills/taste-skill/SKILL.md`) — *Art direction*, satu fokus hero per layar, *progressive disclosure*, dan ergonomi *thumb-zone*.
+4. **`emil-design-engineering`** (`.agents/skills/emil-design-engineering/SKILL.md`) — Keputusan kapan tidak menganimasikan, durasi 150–300ms, `ease-out`, gesture+haptic, dan animasi finite (ramah `pumpAndSettle()`).
+5. **`web-design-guide`** (`.agents/skills/web-design-guide/SKILL.md`) — Kontras WCAG AA, `Semantics`/`aria-label`, touch target 44–48dp, `tabular-nums`, format Rupiah/`id_ID`, ellipsis loading, dan error yang actionable.
