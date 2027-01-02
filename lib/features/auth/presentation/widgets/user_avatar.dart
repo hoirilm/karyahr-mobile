@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../data/models/auth_models.dart';
 import '../providers/auth_controller.dart';
+import '../screens/avatar_crop_screen.dart';
 
 /// Avatar pengguna dengan ring gradient Ocean Teal, dukungan animasi `Hero`
 /// mulus ke pratinjau layar penuh, dan badge kamera opsional untuk ganti foto.
@@ -500,21 +501,27 @@ Future<void> showAvatarPickerSheet(BuildContext context, WidgetRef ref) async {
     final picked = await picker.pickImage(
       source: action == 'camera' ? ImageSource.camera : ImageSource.gallery,
       preferredCameraDevice: CameraDevice.front,
-      maxWidth: 1024,
-      maxHeight: 1024,
-      imageQuality: 82,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 90,
     );
     if (picked == null || !context.mounted) return;
 
+    final croppedPath = await showAvatarCropScreen(
+      context,
+      sourcePath: picked.path,
+    );
+    if (croppedPath == null || !context.mounted) return;
+
     messenger.showSnackBar(
       const SnackBar(
-        content: Text('Mengunggah foto profil...'),
+        content: Text('Mengunggah foto profil…'),
         duration: Duration(seconds: 2),
       ),
     );
     final msg = await ref
         .read(authControllerProvider.notifier)
-        .updateAvatar(picked.path);
+        .updateAvatar(croppedPath);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(msg)));

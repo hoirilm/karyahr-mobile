@@ -11,6 +11,7 @@ import '../../../../core/theme/theme_controller.dart';
 import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../../attendance/data/device_sensors.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
+import '../../../help/presentation/widgets/help_faq_sheet.dart';
 
 /// Halaman Pengaturan dengan pola *Inset Grouped List* modern (iOS / Material 3
 /// Expressive / Telegram): baris satu tingkat yang tenang, divider menjorok
@@ -253,6 +254,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 icon: Icons.dns_outlined,
                 label: 'Server API',
                 trailingText: AppConfig.apiHost,
+              ),
+              const _IndentedDivider(),
+              _SettingsRow(
+                icon: Icons.help_outline_rounded,
+                label: 'Bantuan & FAQ',
+                showChevron: true,
+                onTap: () => showHelpFaqSheet(context),
               ),
             ],
           ),

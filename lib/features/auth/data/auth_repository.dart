@@ -18,6 +18,10 @@ class AuthRepository {
 
   final ApiClient _apiClient;
   final TokenStorage _tokenStorage;
+  DateTime? _lastTokenExpiresAt;
+
+  /// Kedaluwarsa Sanctum token terakhir yang dikembalikan server (`GET /auth/me`).
+  DateTime? get lastTokenExpiresAt => _lastTokenExpiresAt;
 
   Future<String?> readStoredToken() => _tokenStorage.readToken();
 
@@ -55,11 +59,28 @@ class AuthRepository {
   Future<AuthUser> me() async {
     final response = await _apiClient.get('/auth/me');
     final data = response.data;
+    final rawExpiry = data?['token_expires_at']?.toString();
+    _lastTokenExpiresAt =
+        rawExpiry != null ? DateTime.tryParse(rawExpiry) : null;
     final userRaw = data?['user'];
     if (userRaw is! Map<String, dynamic>) {
       throw const ApiException(message: 'Data profil pengguna tidak valid.');
     }
     return AuthUser.fromJson(userRaw);
+  }
+
+  /// Rotasi eksplisit Sanctum token (`POST /auth/refresh`) saat masa berlaku menipis.
+  Future<LoginResponse> refreshToken() async {
+    final response = await _apiClient.post('/auth/refresh');
+    final data = response.data;
+    if (data == null) {
+      throw const ApiException(message: 'Respons refresh sesi kosong.');
+    }
+    final parsed = LoginResponse.fromJson(data);
+    if (parsed.token.isNotEmpty) {
+      await _tokenStorage.writeToken(parsed.token);
+    }
+    return parsed;
   }
 
   Future<void> logout() async {

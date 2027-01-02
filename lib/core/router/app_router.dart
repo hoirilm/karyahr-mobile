@@ -7,6 +7,8 @@ import '../../features/attendance/presentation/screens/attendance_clock_screen.d
 import '../../features/auth/presentation/providers/auth_controller.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
+import '../../features/company/presentation/screens/company_hub_screen.dart';
+import '../../features/company/presentation/screens/directory_screen.dart';
 import '../../features/home/presentation/screens/home_screen.dart';
 import '../../features/leaves/presentation/screens/leave_form_screen.dart';
 import '../../features/leaves/presentation/screens/leaves_screen.dart';
@@ -40,6 +42,8 @@ abstract final class AppRoutes {
   static const String loans = '/loans';
   static const String loanNew = '/loans/new';
   static const String notifications = '/notifications';
+  static const String company = '/company';
+  static const String directory = '/directory';
   static const String settings = '/settings';
   static const String settingsPassword = '/settings/password';
 }
@@ -286,6 +290,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _slideFadePage(
           state: state,
           child: const NotificationsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.company,
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: CompanyHubScreen(
+            initialTab: state.uri.queryParameters['tab'] ?? 'pengumuman',
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.directory,
+        pageBuilder: (context, state) => _slideFadePage(
+          state: state,
+          child: const DirectoryScreen(),
         ),
       ),
       GoRoute(

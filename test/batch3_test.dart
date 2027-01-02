@@ -3,10 +3,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:karyahr_mobile/core/theme/app_theme.dart';
 import 'package:karyahr_mobile/features/attendance/presentation/widgets/selfie_guide_sheet.dart';
 import 'package:karyahr_mobile/features/auth/data/models/auth_models.dart';
+import 'package:karyahr_mobile/features/notifications/data/models/notification_models.dart';
+import 'package:karyahr_mobile/features/notifications/presentation/providers/notification_controller.dart';
 import 'package:karyahr_mobile/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:karyahr_mobile/features/payslips/data/models/payslip_models.dart';
 import 'package:karyahr_mobile/features/payslips/utils/payslip_pdf_generator.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _FakeEmptyServerNotificationsController
+    extends ServerNotificationsController {
+  @override
+  Future<NotificationsPage> build() async => const NotificationsPage(
+        unreadCount: 0,
+        items: [],
+        meta: NotificationsMeta(currentPage: 1, lastPage: 1, total: 0),
+      );
+}
 
 void main() {
   test('buildPayslipPdfBytes produces valid in-memory PDF document', () async {
@@ -101,6 +113,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          serverNotificationsProvider
+              .overrideWith(_FakeEmptyServerNotificationsController.new),
           appNotificationsProvider.overrideWithValue(const [
             AppNotificationItem(
               id: 'att-clock-in',
@@ -124,6 +138,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Notifikasi'), findsOneWidget);
     expect(find.text('Pengingat Clock-In'), findsOneWidget);
-    expect(find.text('Absensi'), findsOneWidget);
+    expect(find.text('PERLU PERHATIAN HARI INI'), findsOneWidget);
   });
 }

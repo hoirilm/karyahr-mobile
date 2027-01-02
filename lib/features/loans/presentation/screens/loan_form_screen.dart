@@ -241,6 +241,11 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
                             onPressed: _isSubmitting
                                 ? null
                                 : () => _shiftStartPeriod(-1),
+                            tooltip: 'Bulan sebelumnya',
+                            constraints: const BoxConstraints(
+                              minWidth: 44,
+                              minHeight: 44,
+                            ),
                             icon: const Icon(Icons.chevron_left_rounded),
                           ),
                           Expanded(
@@ -248,6 +253,9 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
                               AppFormatters.monthLabel(startPeriodParam),
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -256,6 +264,11 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
                             onPressed: _isSubmitting
                                 ? null
                                 : () => _shiftStartPeriod(1),
+                            tooltip: 'Bulan berikutnya',
+                            constraints: const BoxConstraints(
+                              minWidth: 44,
+                              minHeight: 44,
+                            ),
                             icon: const Icon(Icons.chevron_right_rounded),
                           ),
                         ],
@@ -275,7 +288,7 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
                       maxLines: 3,
                       maxLength: 400,
                       decoration: const InputDecoration(
-                        hintText: 'Jelaskan keperluan pengajuan kasbon...',
+                        hintText: 'Jelaskan keperluan pengajuan kasbon…',
                       ),
                       validator: (value) {
                         if ((value ?? '').trim().isEmpty) {
@@ -314,13 +327,20 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
         child: FilledButton(
           onPressed: _isSubmitting ? null : _submit,
           child: _isSubmitting
-              ? SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.3,
-                    color: theme.colorScheme.onPrimary,
-                  ),
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: theme.colorScheme.onPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Text('Memproses…'),
+                  ],
                 )
               : const Text('Kirim Pengajuan'),
         ),

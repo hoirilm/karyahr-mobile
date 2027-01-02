@@ -207,5 +207,16 @@ abstract final class AppFormatters {
     return '$meters m';
   }
 
+  /// Format timestamp ISO-8601 menjadi `2 Jan 2027, 21.13`.
+  static String dateTimeShort(String? isoString, {String fallback = ''}) {
+    if (isoString == null || isoString.isEmpty) return fallback;
+    final parsed = DateTime.tryParse(isoString);
+    if (parsed == null) return fallback;
+    final local = parsed.toLocal();
+    final month = _monthsShort[local.month - 1];
+    return '${local.day} $month ${local.year}, '
+        '${_twoDigits(local.hour)}.${_twoDigits(local.minute)}';
+  }
+
   static String _twoDigits(int value) => value.toString().padLeft(2, '0');
 }

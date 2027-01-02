@@ -96,6 +96,18 @@ class AuthController extends Notifier<AuthState> {
 
       final user = await repo.me();
       state = AuthState.authenticated(user);
+
+      // Rotasi token proaktif jika masa berlaku tersisa < 7 hari (paritas API v1).
+      final expiresAt = repo.lastTokenExpiresAt;
+      if (expiresAt != null &&
+          expiresAt.difference(DateTime.now().toUtc()).inDays < 7) {
+        try {
+          final refreshed = await repo.refreshToken();
+          state = AuthState.authenticated(refreshed.user);
+        } catch (_) {
+          // Biarkan sesi aktif saat ini tetap berjalan; sliding expiry backend aktif.
+        }
+      }
     } on ApiException catch (e) {
       if (e.isUnauthorized || e.isAccountDisabled) {
         await repo.clearStoredToken();

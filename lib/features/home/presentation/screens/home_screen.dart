@@ -25,8 +25,10 @@ import '../../../attendance/presentation/widgets/working_hours_counter.dart';
 import '../../../auth/data/models/auth_models.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
 import '../../../auth/presentation/widgets/user_avatar.dart';
+import '../../../help/presentation/widgets/help_faq_sheet.dart';
 import '../../../leaves/presentation/providers/leave_controller.dart';
 import '../../../loans/presentation/providers/loan_controller.dart';
+import '../../../notifications/presentation/providers/notification_controller.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../overtimes/presentation/providers/overtime_controller.dart';
 import '../../../profile/presentation/widgets/digital_id_card_sheet.dart';
@@ -62,6 +64,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? (ref.watch(approvalsQueueProvider).value?.totalCount ?? 0)
         : 0;
     final actionableNotifs = ref.watch(actionableNotificationCountProvider);
+    final serverUnreadAsync = ref.watch(serverUnreadNotificationCountProvider);
+    final bellUnreadCount = serverUnreadAsync.value ?? actionableNotifs;
 
     final navItems = [
       FloatingNavItem(
@@ -114,7 +118,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 style: IconButton.styleFrom(
                   backgroundColor: colors.muted,
                   foregroundColor: theme.colorScheme.onSurface,
-                  minimumSize: const Size(40, 40),
+                  minimumSize: const Size(44, 44),
                 ),
                 onPressed: () => showDigitalIdCardSheet(context, user: user),
                 tooltip: 'Kartu ID Digital',
@@ -127,7 +131,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 style: IconButton.styleFrom(
                   backgroundColor: colors.muted,
                   foregroundColor: theme.colorScheme.onSurface,
-                  minimumSize: const Size(40, 40),
+                  minimumSize: const Size(44, 44),
                 ),
                 onPressed: () => context.push(AppRoutes.settings),
                 tooltip: 'Pengaturan',
@@ -141,12 +145,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 style: IconButton.styleFrom(
                   backgroundColor: colors.muted,
                   foregroundColor: theme.colorScheme.onSurface,
-                  minimumSize: const Size(40, 40),
+                  minimumSize: const Size(44, 44),
                 ),
-                onPressed: () => context.push(AppRoutes.notifications),
-                tooltip: 'Notifikasi',
+                onPressed: () async {
+                  await context.push(AppRoutes.notifications);
+                  if (!mounted) return;
+                  ref.invalidate(serverUnreadNotificationCountProvider);
+                  ref.invalidate(serverNotificationsProvider);
+                },
+                tooltip: bellUnreadCount > 0
+                    ? 'Notifikasi ($bellUnreadCount belum dibaca)'
+                    : 'Notifikasi',
                 icon: Badge(
-                  isLabelVisible: actionableNotifs > 0,
+                  isLabelVisible: bellUnreadCount > 0,
+                  label: bellUnreadCount > 0
+                      ? Text(
+                          bellUnreadCount > 99 ? '99+' : '$bellUnreadCount',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        )
+                      : null,
                   backgroundColor: theme.colorScheme.error,
                   child: const Icon(Icons.notifications_outlined, size: 20),
                 ),
@@ -158,7 +179,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 style: IconButton.styleFrom(
                   backgroundColor: colors.muted,
                   foregroundColor: theme.colorScheme.onSurface,
-                  minimumSize: const Size(40, 40),
+                  minimumSize: const Size(44, 44),
                 ),
                 onPressed: () => ref
                     .read(themeModeProvider.notifier)
@@ -489,6 +510,8 @@ class _DashboardTab extends ConsumerWidget {
     return AppRefreshIndicator(
       onRefresh: () async {
         await ref.read(authControllerProvider.notifier).refreshMe();
+        ref.invalidate(serverUnreadNotificationCountProvider);
+        ref.invalidate(serverNotificationsProvider);
         if (emp != null) {
           ref.invalidate(leavesOverviewProvider);
           ref.invalidate(overtimesListProvider);
@@ -2274,6 +2297,71 @@ class _ServicesTab extends ConsumerWidget {
               ),
             ),
           ],
+          const SizedBox(height: 18),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              'Perusahaan & Rekan',
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: colors.mutedForeground,
+              ),
+            ),
+          ),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.apartment_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: Text(
+                    'Hub Perusahaan',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Pengumuman, dokumen, polling, tugas, onboarding & aset',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: colors.mutedForeground,
+                  ),
+                  onTap: () => context.push(AppRoutes.company),
+                ),
+                Divider(height: 1, color: colors.border),
+                ListTile(
+                  leading: Icon(
+                    Icons.people_outline_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: Text(
+                    'Direktori Rekan Kerja',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Daftar tim, jabatan, email kerja & status hadir hari ini',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: colors.mutedForeground,
+                  ),
+                  onTap: () => context.push(AppRoutes.directory),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -2816,6 +2904,33 @@ class _ProfileTab extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: Icon(
+                Icons.help_outline_rounded,
+                color: theme.colorScheme.primary,
+              ),
+              title: Text(
+                'Bantuan & FAQ',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                'Panduan absensi, cuti, slip gaji & privasi',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.mutedForeground,
+                ),
+              ),
+              trailing: Icon(
+                Icons.chevron_right_rounded,
+                color: colors.mutedForeground,
+              ),
+              onTap: () => showHelpFaqSheet(context),
             ),
           ),
         ],
