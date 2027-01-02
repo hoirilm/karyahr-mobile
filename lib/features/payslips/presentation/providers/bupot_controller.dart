@@ -25,6 +25,9 @@ class BupotYearNotifier extends Notifier<int> {
 
 final bupot1721A1Provider =
     FutureProvider.autoDispose.family<Bupot1721A1Response, int>((ref, year) {
-  ref.watch(authControllerProvider.select((s) => s.user?.id));
+  final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
+  if (userId == null) {
+    throw StateError('Pengguna belum terautentikasi.');
+  }
   return ref.watch(payslipRepositoryProvider).fetchBupot1721A1(year);
 });

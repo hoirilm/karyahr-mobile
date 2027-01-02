@@ -7,6 +7,7 @@ import 'core/security/app_lock_controller.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
+import 'core/widgets/confirm_bottom_sheet.dart';
 import 'features/auth/presentation/providers/auth_controller.dart';
 import 'features/auth/presentation/widgets/karyahr_brand_mark.dart';
 
@@ -83,7 +84,14 @@ class _KaryaHrAppState extends ConsumerState<KaryaHrApp>
       builder: (context, child) {
         return Stack(
           children: [
-            ?child,
+            if (child != null)
+              ExcludeSemantics(
+                excluding: showLockOverlay,
+                child: IgnorePointer(
+                  ignoring: showLockOverlay,
+                  child: child,
+                ),
+              ),
             if (showLockOverlay)
               Positioned.fill(
                 child: _AppLockOverlay(
@@ -91,8 +99,19 @@ class _KaryaHrAppState extends ConsumerState<KaryaHrApp>
                   isAuthenticating: lockState.isAuthenticating,
                   onUnlock: () =>
                       ref.read(appLockControllerProvider.notifier).unlock(),
-                  onLogout: () =>
-                      ref.read(authControllerProvider.notifier).logout(),
+                  onLogout: () async {
+                    final ok = await showConfirmBottomSheet(
+                      context,
+                      title: 'Keluar dari akun?',
+                      message:
+                          'Anda perlu masuk kembali menggunakan email dan kata sandi.',
+                      confirmLabel: 'Keluar',
+                      isDestructive: true,
+                    );
+                    if (ok && mounted) {
+                      await ref.read(authControllerProvider.notifier).logout();
+                    }
+                  },
                 ),
               ),
           ],
@@ -161,7 +180,7 @@ class _AppLockOverlay extends StatelessWidget {
                       )
                     : const Icon(Icons.fingerprint_rounded, size: 22),
                 label: Text(
-                  isAuthenticating ? 'Memverifikasi...' : 'Buka Kunci',
+                  isAuthenticating ? 'Memverifikasi…' : 'Buka Kunci',
                 ),
               ),
               const SizedBox(height: 10),

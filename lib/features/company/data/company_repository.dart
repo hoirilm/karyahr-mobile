@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
 import 'models/company_models.dart';
 
 /// Repository ESS untuk Hub Perusahaan & Direktori Rekan Kerja (`/api/v1/company/*`).
@@ -121,6 +122,22 @@ class CompanyRepository {
         .toList();
   }
 
+  Future<String> reportAssetIssue({
+    required int assetId,
+    required String issueType,
+    required String description,
+  }) async {
+    final res = await _apiClient.post(
+      '/company/assets/$assetId/report',
+      data: {
+        'issue_type': issueType,
+        'description': description.trim(),
+      },
+    );
+    return (res.data?['message'] as String?)?.trim() ??
+        'Laporan kendala aset berhasil dikirim.';
+  }
+
   Future<List<ReprimandItem>> fetchReprimands() async {
     final res = await _apiClient.get('/company/reprimands');
     final raw = res.data?['reprimands'];
@@ -157,13 +174,7 @@ class CompanyRepository {
     final res = await _apiClient.get('/company/directory/$publicId');
     final raw = res.data?['employee'];
     if (raw is! Map<String, dynamic>) {
-      return const ColleagueDetail(
-        publicId: '',
-        fullName: '',
-        nip: '',
-        workMode: 'wfo',
-        isSelf: false,
-      );
+      throw const ApiException(message: 'Data detail rekan kerja tidak valid.');
     }
     return ColleagueDetail.fromJson(raw);
   }

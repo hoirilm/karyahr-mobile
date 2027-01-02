@@ -52,7 +52,7 @@ class SplashScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Memeriksa sesi Anda...',
+                      'Memeriksa sesi Anda…',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.mutedForeground,
                       ),

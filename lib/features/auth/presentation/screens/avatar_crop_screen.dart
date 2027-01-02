@@ -99,6 +99,7 @@ class _AvatarCropScreenState extends State<_AvatarCropScreen> {
         pixelRatio: pixelRatio.clamp(1.5, 4.0),
       );
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
       if (byteData == null) {
         throw StateError('Gagal merender hasil potongan.');
       }

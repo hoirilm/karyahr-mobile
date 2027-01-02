@@ -130,12 +130,10 @@ class _ReimbursementsScreenState extends ConsumerState<ReimbursementsScreen> {
             0,
             (sum, c) => sum + c.monthlyLimit!,
           );
-          final totalMonthlyUsed = monthlyCategories.fold<int>(
+          final totalMonthlyRemaining = monthlyCategories.fold<int>(
             0,
-            (sum, c) => sum + c.monthlyUsed,
+            (sum, c) => sum + (c.monthlyRemaining ?? 0),
           );
-          final totalMonthlyRemaining =
-              (totalMonthlyLimit - totalMonthlyUsed).clamp(0, totalMonthlyLimit);
           final hasMonthlySummary = totalMonthlyLimit > 0;
           final annualUsedTotal = overview.categories.fold<int>(
             0,

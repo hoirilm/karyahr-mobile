@@ -102,7 +102,9 @@ class FloatingPillNavBar extends StatelessWidget {
                     child: Semantics(
                       selected: isSelected,
                       button: true,
-                      label: item.label,
+                      label: item.badgeCount > 0
+                          ? '${item.label}, ${item.badgeCount} perlu ditindaklanjuti'
+                          : item.label,
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
@@ -165,11 +167,16 @@ class FloatingPillNavBar extends StatelessWidget {
                                               item.badgeCount > 99
                                                   ? '99+'
                                                   : '${item.badgeCount}',
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 9,
+                                              style: TextStyle(
+                                                color: isDark
+                                                    ? const Color(0xFF1F1600)
+                                                    : Colors.white,
+                                                fontSize: 9.5,
                                                 fontWeight: FontWeight.w800,
                                                 height: 1.0,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
                                               ),
                                             ),
                                           ),

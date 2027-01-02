@@ -40,7 +40,11 @@ class _AttendanceHistoryTabState extends ConsumerState<AttendanceHistoryTab> {
     return AppRefreshIndicator(
       onRefresh: () async {
         ref.invalidate(attendanceHistoryProvider(month));
-        await ref.read(attendanceHistoryProvider(month).future);
+        try {
+          await ref.read(attendanceHistoryProvider(month).future);
+        } catch (_) {
+          // Error tampil di UI state AsyncValue.error.
+        }
       },
       child: ListView(
         physics: appRefreshPhysics,
@@ -474,7 +478,7 @@ class _HistoryHeroCard extends StatelessWidget {
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.white.withValues(alpha: 0.14),
                   foregroundColor: Colors.white,
-                  minimumSize: const Size(38, 38),
+                  minimumSize: const Size(44, 44),
                 ),
                 onPressed: onPrev,
                 tooltip: 'Bulan sebelumnya',
@@ -512,7 +516,7 @@ class _HistoryHeroCard extends StatelessWidget {
                   foregroundColor: Colors.white,
                   disabledForegroundColor:
                       Colors.white.withValues(alpha: 0.35),
-                  minimumSize: const Size(38, 38),
+                  minimumSize: const Size(44, 44),
                 ),
                 onPressed: onNext,
                 tooltip: 'Bulan berikutnya',

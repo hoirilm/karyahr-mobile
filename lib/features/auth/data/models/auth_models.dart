@@ -94,14 +94,53 @@ class UserPermissions {
   }
 }
 
+class WorkScheduleSummary {
+  const WorkScheduleSummary({
+    required this.name,
+    required this.startTime,
+    required this.endTime,
+  });
+
+  final String name;
+  final String startTime;
+  final String endTime;
+
+  factory WorkScheduleSummary.fromJson(Map<String, dynamic> json) {
+    return WorkScheduleSummary(
+      name: (json['name'] ?? '').toString(),
+      startTime: (json['start_time'] ?? '').toString(),
+      endTime: (json['end_time'] ?? '').toString(),
+    );
+  }
+}
+
 class EmployeeInfo {
   const EmployeeInfo({
     required this.publicId,
     required this.nip,
     required this.fullName,
     required this.workMode,
+    this.employmentStatus,
+    this.joinDate,
+    this.contractEndDate,
+    this.tenureLabel,
+    this.workEmail,
+    this.managerName,
+    this.phone,
+    this.address,
+    this.ptkpStatus,
+    this.taxMethod,
+    this.nikMasked,
+    this.npwpMasked,
+    this.bankName,
+    this.bankBranch,
+    this.bankAccountMasked,
+    this.bpjsKesActive,
+    this.bpjsKesFaskes,
+    this.bpjsTkActive,
     this.department,
     this.jobPosition,
+    this.workSchedule,
     this.branch,
   });
 
@@ -109,19 +148,92 @@ class EmployeeInfo {
   final String nip;
   final String fullName;
   final String workMode;
+  final String? employmentStatus;
+  final String? joinDate;
+  final String? contractEndDate;
+  final String? tenureLabel;
+  final String? workEmail;
+  final String? managerName;
+  final String? phone;
+  final String? address;
+  final String? ptkpStatus;
+  final String? taxMethod;
+  final String? nikMasked;
+  final String? npwpMasked;
+  final String? bankName;
+  final String? bankBranch;
+  final String? bankAccountMasked;
+  final bool? bpjsKesActive;
+  final String? bpjsKesFaskes;
+  final bool? bpjsTkActive;
   final String? department;
   final String? jobPosition;
+  final WorkScheduleSummary? workSchedule;
   final BranchInfo? branch;
+
+  String? get employmentStatusLabel => switch (employmentStatus) {
+        'pkwtt' => 'Tetap (PKWTT)',
+        'pkwt' => 'Kontrak (PKWT)',
+        'probation' => 'Masa Percobaan',
+        'internship' => 'Magang',
+        'freelance' => 'Freelance',
+        null => null,
+        _ => employmentStatus!.toUpperCase(),
+      };
+
+  String? get taxMethodLabel => switch (taxMethod) {
+        'gross' => 'Gross',
+        'gross_up' => 'Gross Up',
+        'nett' => 'Nett',
+        null => null,
+        _ => taxMethod!.toUpperCase(),
+      };
+
+  bool get hasPrivateDetails =>
+      phone != null ||
+      address != null ||
+      ptkpStatus != null ||
+      nikMasked != null ||
+      npwpMasked != null ||
+      bankName != null ||
+      bpjsKesActive != null ||
+      bpjsTkActive != null;
 
   factory EmployeeInfo.fromJson(Map<String, dynamic> json) {
     final rawBranch = json['branch'];
+    final rawSchedule = json['work_schedule'];
     return EmployeeInfo(
       publicId: (json['public_id'] ?? '').toString(),
       nip: (json['nip'] ?? '').toString(),
       fullName: (json['full_name'] ?? '').toString(),
       workMode: (json['work_mode'] ?? 'wfo').toString(),
+      employmentStatus: _toNullableString(json['employment_status']),
+      joinDate: _toNullableString(json['join_date']),
+      contractEndDate: _toNullableString(json['contract_end_date']),
+      tenureLabel: _toNullableString(json['tenure_label']),
+      workEmail: _toNullableString(json['work_email']),
+      managerName: _toNullableString(json['manager_name']),
+      phone: _toNullableString(json['phone']),
+      address: _toNullableString(json['address']),
+      ptkpStatus: _toNullableString(json['ptkp_status']),
+      taxMethod: _toNullableString(json['tax_method']),
+      nikMasked: _toNullableString(json['nik_masked']),
+      npwpMasked: _toNullableString(json['npwp_masked']),
+      bankName: _toNullableString(json['bank_name']),
+      bankBranch: _toNullableString(json['bank_branch']),
+      bankAccountMasked: _toNullableString(json['bank_account_masked']),
+      bpjsKesActive: json['bpjs_kes_active'] is bool
+          ? json['bpjs_kes_active'] as bool
+          : null,
+      bpjsKesFaskes: _toNullableString(json['bpjs_kes_faskes']),
+      bpjsTkActive: json['bpjs_tk_active'] is bool
+          ? json['bpjs_tk_active'] as bool
+          : null,
       department: _toNullableString(json['department']),
       jobPosition: _toNullableString(json['job_position']),
+      workSchedule: rawSchedule is Map<String, dynamic>
+          ? WorkScheduleSummary.fromJson(rawSchedule)
+          : null,
       branch: rawBranch is Map<String, dynamic>
           ? BranchInfo.fromJson(rawBranch)
           : null,

@@ -212,7 +212,7 @@ void main() {
 
     expect(storage.token, 'fake_sanctum_token');
     expect(find.textContaining('Dimas'), findsOneWidget);
-    expect(find.text('Geser untuk Clock-In'), findsOneWidget);
+    expect(find.text('Clock-In'), findsOneWidget);
     expect(find.text('Ajukan Cepat'), findsOneWidget);
     expect(find.text('Sisa Cuti'), findsNothing);
     expect(find.text('Bulan Ini'), findsNothing);
@@ -225,7 +225,7 @@ void main() {
     final popped = await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 200));
     expect(popped, isTrue);
-    expect(find.text('Geser untuk Clock-In'), findsOneWidget);
+    expect(find.text('Clock-In'), findsOneWidget);
 
     await tester.tap(find.text('Profil'));
     await tester.pump(const Duration(milliseconds: 200));

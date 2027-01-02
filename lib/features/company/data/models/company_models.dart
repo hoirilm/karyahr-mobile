@@ -237,6 +237,7 @@ class CompanyTaskItem {
     required this.isMine,
     required this.creatorName,
     required this.canUpdateStatus,
+    this.canComplete = false,
     this.isOverdue = false,
     this.description,
     this.assigneeName,
@@ -270,6 +271,7 @@ class CompanyTaskItem {
       status: status,
       completedAt: json['completed_at']?.toString(),
       createdAt: json['created_at']?.toString(),
+      canComplete: json['can_complete'] == true,
       canUpdateStatus: json['can_update_status'] == true,
     );
   }
@@ -286,6 +288,7 @@ class CompanyTaskItem {
   final String status;
   final String? completedAt;
   final String? createdAt;
+  final bool canComplete;
   final bool canUpdateStatus;
 
   int get stageIndex => switch (status) {
@@ -433,6 +436,52 @@ class OnboardingOverview {
       totalCount > 0 ? (completedCount / totalCount).clamp(0.0, 1.0) : 0.0;
 }
 
+class AssetHandoverItem {
+  const AssetHandoverItem({
+    required this.id,
+    required this.eventType,
+    required this.actorName,
+    this.condition,
+    this.notes,
+    this.fromName,
+    this.toName,
+    this.createdAt,
+  });
+
+  factory AssetHandoverItem.fromJson(Map<String, dynamic> json) {
+    return AssetHandoverItem(
+      id: _toInt(json['id']),
+      eventType: (json['event_type'] ?? '').toString(),
+      condition: json['condition']?.toString(),
+      notes: json['notes']?.toString(),
+      fromName: json['from_name']?.toString(),
+      toName: json['to_name']?.toString(),
+      actorName: (json['actor_name'] ?? 'Sistem').toString(),
+      createdAt: json['created_at']?.toString(),
+    );
+  }
+
+  final int id;
+  final String eventType;
+  final String? condition;
+  final String? notes;
+  final String? fromName;
+  final String? toName;
+  final String actorName;
+  final String? createdAt;
+
+  String get eventLabel => switch (eventType) {
+        'created' => 'Aset Dicatat',
+        'assigned' => 'Diserahkan',
+        'returned' => 'Dikembalikan',
+        'transferred' => 'Dipindahtangankan',
+        'status_changed' => 'Status Diperbarui',
+        _ => eventType,
+      };
+
+  String? get conditionLabel => _assetConditionLabel(condition);
+}
+
 class EmployeeAssetItem {
   const EmployeeAssetItem({
     required this.id,
@@ -442,23 +491,33 @@ class EmployeeAssetItem {
     this.category,
     this.serialNumber,
     this.condition,
+    this.branchName,
     this.assignedDate,
     this.returnedDate,
     this.notes,
+    this.handovers = const [],
   });
 
   factory EmployeeAssetItem.fromJson(Map<String, dynamic> json) {
+    final rawHandovers = json['handovers'];
     return EmployeeAssetItem(
       id: _toInt(json['id']),
       assetCode: json['asset_code']?.toString(),
-      name: (json['name'] ?? '').toString(),
+      name: (json['name'] ?? json['asset_name'] ?? '').toString(),
       category: json['category']?.toString(),
       serialNumber: json['serial_number']?.toString(),
       condition: json['condition']?.toString(),
+      branchName: json['branch_name']?.toString(),
       status: (json['status'] ?? 'borrowed').toString(),
       assignedDate: json['assigned_date']?.toString(),
       returnedDate: json['returned_date']?.toString(),
       notes: json['notes']?.toString(),
+      handovers: rawHandovers is List
+          ? rawHandovers
+              .whereType<Map<String, dynamic>>()
+              .map(AssetHandoverItem.fromJson)
+              .toList()
+          : const [],
     );
   }
 
@@ -468,10 +527,12 @@ class EmployeeAssetItem {
   final String? category;
   final String? serialNumber;
   final String? condition;
+  final String? branchName;
   final String status;
   final String? assignedDate;
   final String? returnedDate;
   final String? notes;
+  final List<AssetHandoverItem> handovers;
 
   String get statusLabel => switch (status) {
         'borrowed' => 'Dipinjam',
@@ -480,7 +541,31 @@ class EmployeeAssetItem {
         'lost' => 'Hilang',
         _ => status,
       };
+
+  String? get conditionLabel => _assetConditionLabel(condition);
+
+  String? get categoryLabel => switch (category) {
+        'laptop' => 'Laptop',
+        'phone' => 'Ponsel',
+        'monitor' => 'Monitor',
+        'peripheral' => 'Aksesori',
+        'vehicle' => 'Kendaraan',
+        'access_card' => 'Kartu Akses',
+        'uniform' => 'Seragam',
+        'other' => 'Lainnya',
+        null => null,
+        _ => category,
+      };
 }
+
+String? _assetConditionLabel(String? condition) => switch (condition) {
+      'good' => 'Baik',
+      'fair' => 'Cukup Baik',
+      'damaged' => 'Rusak',
+      'lost' => 'Hilang',
+      null => null,
+      _ => condition,
+    };
 
 class ReprimandItem {
   const ReprimandItem({

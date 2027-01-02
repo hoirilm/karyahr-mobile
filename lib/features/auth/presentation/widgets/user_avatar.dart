@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/confirm_bottom_sheet.dart';
 import '../../data/models/auth_models.dart';
 import '../providers/auth_controller.dart';
 import '../screens/avatar_crop_screen.dart';
@@ -117,16 +118,20 @@ class _UserAvatarState extends ConsumerState<UserAvatar> {
     );
 
     final tappableRinged = widget.onTap != null
-        ? GestureDetector(
-            onTapDown: (_) => setState(() => _isPressed = true),
-            onTapUp: (_) => setState(() => _isPressed = false),
-            onTapCancel: () => setState(() => _isPressed = false),
-            onTap: widget.onTap,
-            child: AnimatedScale(
-              scale: _isPressed ? 0.92 : 1.0,
-              duration: const Duration(milliseconds: 140),
-              curve: Curves.easeOutCubic,
-              child: ringed,
+        ? Semantics(
+            button: true,
+            label: 'Lihat foto profil ${user.displayName}',
+            child: GestureDetector(
+              onTapDown: (_) => setState(() => _isPressed = true),
+              onTapUp: (_) => setState(() => _isPressed = false),
+              onTapCancel: () => setState(() => _isPressed = false),
+              onTap: widget.onTap,
+              child: AnimatedScale(
+                scale: _isPressed ? 0.92 : 1.0,
+                duration: const Duration(milliseconds: 140),
+                curve: Curves.easeOutCubic,
+                child: ringed,
+              ),
             ),
           )
         : ringed;
@@ -344,6 +349,11 @@ class _AvatarPreviewPageState extends ConsumerState<_AvatarPreviewPage> {
                                 Image.memory(
                                   bytes,
                                   fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => const Icon(
+                                    Icons.broken_image_outlined,
+                                    color: Colors.white70,
+                                    size: 48,
+                                  ),
                                 ),
                               ),
                             ),
@@ -491,6 +501,15 @@ Future<void> showAvatarPickerSheet(BuildContext context, WidgetRef ref) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
     if (action == 'remove') {
+      final confirmed = await showConfirmBottomSheet(
+        context,
+        title: 'Hapus foto profil?',
+        message:
+            'Foto profil Anda akan dihapus dan diganti dengan inisial nama.',
+        confirmLabel: 'Hapus Foto',
+        isDestructive: true,
+      );
+      if (!confirmed || !context.mounted) return;
       final msg =
           await ref.read(authControllerProvider.notifier).removeAvatar();
       messenger.showSnackBar(SnackBar(content: Text(msg)));

@@ -175,7 +175,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final themeMode = ref.watch(themeModeProvider);
     final appLock = ref.watch(appLockControllerProvider);
     final destructiveColor =
-        isDark ? const Color(0xFFFF8F96) : theme.colorScheme.error;
+        isDark ? const Color(0xFFFF9CA3) : theme.colorScheme.error;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan')),

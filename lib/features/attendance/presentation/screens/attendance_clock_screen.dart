@@ -15,6 +15,7 @@ import '../../data/models/attendance_models.dart';
 import '../providers/attendance_controller.dart';
 import '../widgets/geofence_map_preview.dart';
 import '../widgets/selfie_guide_sheet.dart';
+import '../widgets/slide_to_confirm_bar.dart';
 import 'selfie_camera_screen.dart';
 
 /// Layar Clock-In dan Clock-Out dengan pilihan WFO/WFA, lokasi GPS + kalkulasi
@@ -319,7 +320,7 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
                         ),
                         const SizedBox(width: 12),
                         Text(
-                          'Mengambil koordinat GPS akurat...',
+                          'Mengambil koordinat GPS akurat…',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.mutedForeground,
                           ),
@@ -560,29 +561,16 @@ class _AttendanceClockScreenState extends ConsumerState<AttendanceClockScreen> {
         ),
       ),
       bottomNavigationBar: StickyFormBar(
-        child: FilledButton.icon(
-          onPressed: _isSubmitting ? null : _submit,
-          icon: _isSubmitting
-              ? SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.3,
-                    color: theme.colorScheme.onPrimary,
-                  ),
-                )
-              : Icon(
-                  widget.isClockOut
-                      ? Icons.logout_rounded
-                      : Icons.login_rounded,
-                ),
-          label: Text(
-            _isSubmitting
-                ? 'Mengirim...'
-                : widget.isClockOut
-                    ? 'Kirim Clock-Out'
-                    : 'Kirim Clock-In',
-          ),
+        child: SlideToConfirmBar(
+          title: widget.isClockOut
+              ? 'Geser untuk Clock-Out'
+              : 'Geser untuk Clock-In',
+          subtitle: widget.isClockOut
+              ? 'Konfirmasi absen pulang'
+              : 'Konfirmasi absen masuk',
+          isReverse: widget.isClockOut,
+          isLoading: _isSubmitting,
+          onConfirmed: _submit,
         ),
       ),
     );

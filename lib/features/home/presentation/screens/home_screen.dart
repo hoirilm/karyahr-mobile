@@ -300,14 +300,15 @@ class _DashboardTab extends ConsumerWidget {
     final colors = context.colors;
     final tzAbbr = AppFormatters.timezoneAbbr(today.timezone);
 
+    final rootContext = context;
     showModalBottomSheet<void>(
-      context: context,
+      context: rootContext,
       showDragHandle: true,
       backgroundColor: colors.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (context) => SafeArea(
+      builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Column(
@@ -384,9 +385,9 @@ class _DashboardTab extends ConsumerWidget {
                         avatar: const Icon(Icons.camera_front_rounded, size: 16),
                         label: const Text('Selfie Masuk'),
                         onPressed: () {
-                          Navigator.of(context).pop();
+                          Navigator.of(sheetContext).pop();
                           showSecureAttachmentSheet(
-                            context,
+                            rootContext,
                             ref,
                             title: 'Selfie Clock-In',
                             subtitle:
@@ -401,9 +402,9 @@ class _DashboardTab extends ConsumerWidget {
                         avatar: const Icon(Icons.camera_front_rounded, size: 16),
                         label: const Text('Selfie Pulang'),
                         onPressed: () {
-                          Navigator.of(context).pop();
+                          Navigator.of(sheetContext).pop();
                           showSecureAttachmentSheet(
-                            context,
+                            rootContext,
                             ref,
                             title: 'Selfie Clock-Out',
                             subtitle:
@@ -872,7 +873,7 @@ class _HeroLoadingCard extends StatelessWidget {
             ],
           ),
           SizedBox(height: 14),
-          SkeletonBox(height: 62, borderRadius: 999),
+          SkeletonBox(height: 56, borderRadius: 18),
         ],
       ),
     );
@@ -1197,7 +1198,7 @@ class _TodayHeroCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      _AttendanceToggleSwitch(
+                      _AttendanceActionButton(
                         hasIn: hasIn,
                         hasOut: hasOut,
                         onClockIn: onClockIn,
@@ -1278,12 +1279,12 @@ class _CompactTimestampItem extends StatelessWidget {
   }
 }
 
-/// Tombol tunggal interaktif bergaya saklar geser untuk aksi Clock-In &
-/// Clock-Out. Geser ke **kanan** untuk Clock-In, geser ke **kiri** untuk
-/// Clock-Out (model saklar bolak-balik). Ketuk sekali memberi animasi *nudge*
-/// petunjuk arah geser.
-class _AttendanceToggleSwitch extends StatefulWidget {
-  const _AttendanceToggleSwitch({
+/// Tombol aksi utama **Clock-In / Clock-Out** di kartu hero Beranda dengan
+/// sentuhan micro-interaktif halus: press scale (`0.968`), sapuan *sheen*
+/// sekali jalan saat ditekan, dorongan panah arah kanan, haptic ringan, serta
+/// transisi status halus saat berubah dari Clock-In → Clock-Out → Selesai.
+class _AttendanceActionButton extends StatefulWidget {
+  const _AttendanceActionButton({
     required this.hasIn,
     required this.hasOut,
     required this.onClockIn,
@@ -1296,24 +1297,18 @@ class _AttendanceToggleSwitch extends StatefulWidget {
   final VoidCallback onClockOut;
 
   @override
-  State<_AttendanceToggleSwitch> createState() =>
-      _AttendanceToggleSwitchState();
+  State<_AttendanceActionButton> createState() =>
+      _AttendanceActionButtonState();
 }
 
-class _AttendanceToggleSwitchState extends State<_AttendanceToggleSwitch>
-    with TickerProviderStateMixin {
-  static const double _trackHeight = 62;
-  static const double _trackPadding = 6;
-  static const double _knobSize = 50;
-  static const double _threshold = 0.72;
+class _AttendanceActionButtonState extends State<_AttendanceActionButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _tapFx;
+  late final Animation<double> _sheen;
+  late final Animation<double> _arrowShift;
 
-  late final AnimationController _slideController;
-  late final AnimationController _shimmerController;
-  late final AnimationController _nudgeController;
-
-  bool _thresholdReached = false;
-  bool _isDragging = false;
-  int _shimmerRuns = 0;
+  bool _isPressed = false;
+  bool _navigating = false;
 
   bool get _isActive => widget.hasIn && !widget.hasOut;
   bool get _isDone => widget.hasIn && widget.hasOut;
@@ -1321,400 +1316,250 @@ class _AttendanceToggleSwitchState extends State<_AttendanceToggleSwitch>
   @override
   void initState() {
     super.initState();
-    _slideController = AnimationController(
+    _tapFx = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 260),
+      duration: const Duration(milliseconds: 240),
     );
-    _shimmerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed &&
-            mounted &&
-            !_isDone &&
-            _shimmerRuns < 2) {
-          _shimmerRuns++;
-          _shimmerController.forward(from: 0);
-        }
-      });
-    _nudgeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 420),
+    _sheen = CurvedAnimation(parent: _tapFx, curve: Curves.easeOutCubic);
+    _arrowShift = Tween<double>(begin: 0, end: 5).animate(
+      CurvedAnimation(
+        parent: _tapFx,
+        curve: const Interval(0.0, 0.7, curve: Curves.easeOutCubic),
+      ),
     );
-
-    if (!_isDone) {
-      _shimmerRuns = 1;
-      _shimmerController.forward(from: 0);
-    }
   }
 
   @override
-  void didUpdateWidget(covariant _AttendanceToggleSwitch oldWidget) {
+  void didUpdateWidget(covariant _AttendanceActionButton oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.hasIn != widget.hasIn || oldWidget.hasOut != widget.hasOut) {
-      _slideController.value = 0;
-      _thresholdReached = false;
-      _isDragging = false;
-      if (!_isDone) {
-        _shimmerRuns = 1;
-        _shimmerController.forward(from: 0);
-      } else {
-        _shimmerController.stop();
-      }
+      _navigating = false;
+      _isPressed = false;
+      _tapFx.value = 0;
     }
   }
 
   @override
   void dispose() {
-    _slideController.dispose();
-    _shimmerController.dispose();
-    _nudgeController.dispose();
+    _tapFx.dispose();
     super.dispose();
   }
 
-  void _triggerNudge() {
-    if (_isDone) return;
-    HapticFeedback.selectionClick();
-    _nudgeController.forward(from: 0);
-  }
+  Future<void> _handleTap() async {
+    if (_isDone || _navigating) return;
+    _navigating = true;
+    final disableAnim = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    HapticFeedback.lightImpact();
 
-  Future<void> _completeSlide() async {
-    HapticFeedback.mediumImpact();
-    await _slideController.animateTo(
-      1.0,
-      duration: const Duration(milliseconds: 140),
-      curve: Curves.easeOutCubic,
-    );
+    if (!disableAnim && mounted) {
+      _tapFx.forward(from: 0);
+      await Future<void>.delayed(const Duration(milliseconds: 110));
+    }
     if (!mounted) return;
     if (_isActive) {
       widget.onClockOut();
     } else {
       widget.onClockIn();
     }
-    Future<void>.delayed(const Duration(milliseconds: 220), () {
+
+    // Reset efek visual setelah navigasi selesai / dibatalkan.
+    Future<void>.delayed(const Duration(milliseconds: 260), () {
       if (mounted) {
-        _thresholdReached = false;
-        _slideController.animateTo(
-          0.0,
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-        );
+        _tapFx.value = 0;
+        setState(() {
+          _isPressed = false;
+          _navigating = false;
+        });
       }
     });
-  }
-
-  void _onDragStart(DragStartDetails details) {
-    if (_isDone) return;
-    _isDragging = true;
-    _slideController.stop();
-  }
-
-  void _onDragUpdate(DragUpdateDetails details, double maxSlide) {
-    if (_isDone || maxSlide <= 0) return;
-    final signedDelta = _isActive ? -details.delta.dx : details.delta.dx;
-    final next = (_slideController.value + signedDelta / maxSlide).clamp(0.0, 1.0);
-    _slideController.value = next;
-
-    final reached = next >= _threshold;
-    if (reached && !_thresholdReached) {
-      HapticFeedback.selectionClick();
-    }
-    _thresholdReached = reached;
-  }
-
-  void _onDragEnd(DragEndDetails details) {
-    if (_isDone) return;
-    _isDragging = false;
-    final vx = details.primaryVelocity ?? 0;
-    final flickedForward = _isActive ? vx < -550 : vx > 550;
-
-    if (_slideController.value >= _threshold ||
-        (flickedForward && _slideController.value >= 0.35)) {
-      _completeSlide();
-    } else {
-      _thresholdReached = false;
-      _slideController.animateTo(
-        0.0,
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-      );
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final isActive = _isActive;
     final isDone = _isDone;
+    final disableAnim = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final trackColor = isDone
-        ? Colors.white.withValues(alpha: 0.12)
-        : isActive
-            ? const Color(0xFF7BE0B8).withValues(alpha: 0.22)
-            : Colors.white.withValues(alpha: 0.16);
-
-    final trackBorder = isDone
-        ? Colors.white.withValues(alpha: 0.18)
-        : isActive
-            ? const Color(0xFF9FE8DB).withValues(alpha: 0.56)
-            : Colors.white.withValues(alpha: 0.26);
-
-    final fillColor = isActive
-        ? const Color(0xFF7BE0B8).withValues(alpha: 0.36)
-        : Colors.white.withValues(alpha: 0.24);
-
-    final title = isDone
+    final label = isDone
         ? 'Absensi Selesai'
         : isActive
-            ? 'Geser untuk Clock-Out'
-            : 'Geser untuk Clock-In';
+            ? 'Clock-Out'
+            : 'Clock-In';
 
-    final subtitle = isDone
-        ? 'Masuk & pulang tercatat'
+    final leadingIcon = isDone
+        ? Icons.check_circle_outline_rounded
         : isActive
-            ? 'Shift aktif • akhiri kerja'
-            : 'Mulai kerja hari ini';
+            ? Icons.logout_rounded
+            : Icons.login_rounded;
+
+    final bgColor = isDone
+        ? Colors.white.withValues(alpha: 0.14)
+        : isActive
+            ? const Color(0xFFDDF5EF)
+            : Colors.white;
+
+    final fgColor = isDone
+        ? Colors.white.withValues(alpha: 0.90)
+        : isActive
+            ? const Color(0xFF003B34)
+            : isDark
+                ? const Color(0xFF0A3633)
+                : const Color(0xFF005148);
+
+    final borderColor = isDone
+        ? Colors.white.withValues(alpha: 0.22)
+        : isActive
+            ? const Color(0xFF9FE8DB).withValues(alpha: 0.85)
+            : Colors.white.withValues(alpha: 0.90);
+
+    final stateKey = isDone
+        ? 'done'
+        : isActive
+            ? 'out'
+            : 'in';
+
+    final radius = BorderRadius.circular(18);
 
     return Semantics(
-      key: const ValueKey('attendance-slide-switch'),
-      slider: !isDone,
+      key: const ValueKey('attendance-action-button'),
       button: !isDone,
-      toggled: isActive,
-      label: title,
-      onTap: isDone
-          ? null
-          : () {
-              if (isActive) {
-                widget.onClockOut();
-              } else {
-                widget.onClockIn();
-              }
-            },
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final maxSlide = (constraints.maxWidth -
-                  (_trackPadding * 2) -
-                  _knobSize)
-              .clamp(1.0, double.infinity);
-
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _triggerNudge,
-            onHorizontalDragStart: _onDragStart,
-            onHorizontalDragUpdate: (d) => _onDragUpdate(d, maxSlide),
-            onHorizontalDragEnd: _onDragEnd,
-            child: AnimatedBuilder(
-              animation: Listenable.merge([
-                _slideController,
-                _shimmerController,
-                _nudgeController,
-              ]),
-              builder: (context, _) {
-                final progress = _slideController.value;
-                final nudgeT = _nudgeController.value;
-                // Smooth bump: 0 -> 1 -> 0
-                final nudgeOffset =
-                    (nudgeT < 0.5 ? nudgeT * 2 : (1 - nudgeT) * 2) * 18.0;
-                final slidePx = (progress * maxSlide) +
-                    (_isDragging || isDone ? 0.0 : nudgeOffset);
-
-                final knobLeft = isDone
-                    ? _trackPadding
-                    : isActive
-                        ? (_trackPadding + maxSlide - slidePx)
-                            .clamp(_trackPadding, _trackPadding + maxSlide)
-                        : (_trackPadding + slidePx)
-                            .clamp(_trackPadding, _trackPadding + maxSlide);
-
-                final innerTrackWidth = (constraints.maxWidth - 2.0)
-                    .clamp(1.0, double.infinity);
-                final fillWidth = isDone
-                    ? 0.0
-                    : (_trackHeight - 2.0 + slidePx)
-                        .clamp(_trackHeight - 2.0, innerTrackWidth);
-                final fillOpacity = isDone
-                    ? 0.0
-                    : (slidePx / 18.0).clamp(0.0, 1.0);
-
-                final labelOpacity = isDone
-                    ? 1.0
-                    : (1.0 - (progress * 1.45)).clamp(0.0, 1.0);
-
-                final shimmerPos = isActive
-                    ? 1.2 - (_shimmerController.value * 2.4)
-                    : -1.2 + (_shimmerController.value * 2.4);
-
-                final labelContent = Column(
-                  key: ValueKey(title),
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: isActive
-                      ? CrossAxisAlignment.end
-                      : CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isActive) ...[
-                          Icon(
-                            Icons.keyboard_double_arrow_left_rounded,
-                            size: 16,
-                            color: Colors.white.withValues(alpha: 0.90),
-                          ),
-                          const SizedBox(width: 2),
-                        ],
-                        Flexible(
-                          child: Text(
-                            title,
-                            textAlign:
-                                isActive ? TextAlign.end : TextAlign.start,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.1,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (!isActive && !isDone) ...[
-                          const SizedBox(width: 2),
-                          Icon(
-                            Icons.keyboard_double_arrow_right_rounded,
-                            size: 16,
-                            color: Colors.white.withValues(alpha: 0.90),
-                          ),
-                        ],
-                      ],
-                    ),
-                    Text(
-                      subtitle,
-                      textAlign: isActive ? TextAlign.end : TextAlign.start,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.78),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+      enabled: !isDone,
+      label: label,
+      child: AnimatedScale(
+        scale: !isDone && _isPressed ? 0.968 : 1.0,
+        duration:
+            disableAnim ? Duration.zero : const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
+        child: AnimatedContainer(
+          duration:
+              disableAnim ? Duration.zero : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          height: 56,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: radius,
+            border: Border.all(color: borderColor, width: 1.0),
+            boxShadow: isDone
+                ? const []
+                : [
+                    BoxShadow(
+                      color: Colors.black
+                          .withValues(alpha: _isPressed ? 0.10 : 0.18),
+                      blurRadius: _isPressed ? 6 : 16,
+                      offset: Offset(0, _isPressed ? 2 : 6),
                     ),
                   ],
-                );
-
-                return Container(
-                  height: _trackHeight,
-                  decoration: BoxDecoration(
-                    color: trackColor,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: trackBorder, width: 1.0),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        if (!isDone && fillOpacity > 0.001)
-                          Positioned(
-                            top: 0,
-                            bottom: 0,
-                            left: isActive ? null : 0,
-                            right: isActive ? 0 : null,
-                            width: fillWidth,
-                            child: Opacity(
-                              opacity: fillOpacity,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: fillColor,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(17),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (!isDone)
+                  IgnorePointer(
+                    child: AnimatedBuilder(
+                      animation: _sheen,
+                      builder: (context, _) {
+                        if (_sheen.value <= 0.0 || _sheen.value >= 1.0) {
+                          return const SizedBox.shrink();
+                        }
+                        final alignX = -1.8 + (_sheen.value * 3.6);
+                        return FractionallySizedBox(
+                          widthFactor: 0.42,
+                          alignment: Alignment(alignX, 0),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  const Color(0xFF0D7C72).withValues(alpha: 0),
+                                  const Color(0xFF0D7C72)
+                                      .withValues(alpha: 0.16),
+                                  const Color(0xFF0D7C72).withValues(alpha: 0),
+                                ],
                               ),
                             ),
                           ),
-                        Positioned.fill(
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                              left: isDone ? 66 : (isActive ? 20 : 68),
-                              right: isDone ? 20 : (isActive ? 68 : 20),
-                            ),
-                            child: Align(
-                              alignment: isActive
-                                  ? Alignment.centerRight
-                                  : Alignment.centerLeft,
-                              child: Opacity(
-                                opacity: labelOpacity,
-                                child: isDone
-                                    ? labelContent
-                                    : ShaderMask(
-                                        blendMode: BlendMode.srcIn,
-                                        shaderCallback: (bounds) =>
-                                            LinearGradient(
-                                          begin: Alignment(shimmerPos - 0.55, 0),
-                                          end: Alignment(shimmerPos + 0.55, 0),
-                                          colors: [
-                                            Colors.white.withValues(alpha: 0.72),
-                                            Colors.white,
-                                            Colors.white.withValues(alpha: 0.72),
-                                          ],
-                                        ).createShader(bounds),
-                                        child: labelContent,
-                                      ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          left: knobLeft,
-                          top: _trackPadding,
-                          child: Transform.scale(
-                            scale: 1.0 + (progress * 0.06),
-                            child: Container(
-                              width: _knobSize,
-                              height: _knobSize,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: isDone
-                                    ? const Color(0xFF7BE0B8)
-                                        .withValues(alpha: 0.25)
-                                    : isActive
-                                        ? const Color(0xFFD3F1EC)
-                                        : Colors.white,
-                                boxShadow: isDone
-                                    ? const []
-                                    : [
-                                        BoxShadow(
-                                          color: isActive
-                                              ? const Color(0xFF7BE0B8)
-                                                  .withValues(alpha: 0.45)
-                                              : Colors.black
-                                                  .withValues(alpha: 0.20),
-                                          blurRadius: isActive ? 16 : 10,
-                                          offset: const Offset(0, 3),
-                                        ),
-                                      ],
-                              ),
-                              child: Icon(
-                                isDone
-                                    ? Icons.check_rounded
-                                    : isActive
-                                        ? Icons.logout_rounded
-                                        : Icons.login_rounded,
-                                size: 22,
-                                color: isDone
-                                    ? const Color(0xFF9FE8DB)
-                                    : isActive
-                                        ? const Color(0xFF003B34)
-                                        : const Color(0xFF005A50),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                        );
+                      },
                     ),
                   ),
-                );
-              },
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: radius,
+                    splashColor: const Color(0xFF0D7C72).withValues(alpha: 0.12),
+                    highlightColor:
+                        const Color(0xFF0D7C72).withValues(alpha: 0.06),
+                    onTapDown: isDone
+                        ? null
+                        : (_) => setState(() => _isPressed = true),
+                    onTapUp: isDone
+                        ? null
+                        : (_) => setState(() => _isPressed = false),
+                    onTapCancel: isDone
+                        ? null
+                        : () => setState(() => _isPressed = false),
+                    onTap: isDone ? null : _handleTap,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: AnimatedSwitcher(
+                        duration: disableAnim
+                            ? Duration.zero
+                            : const Duration(milliseconds: 200),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeOutCubic,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: ScaleTransition(
+                            scale: Tween<double>(begin: 0.94, end: 1.0)
+                                .animate(anim),
+                            child: child,
+                          ),
+                        ),
+                        child: Row(
+                          key: ValueKey(stateKey),
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(leadingIcon, size: 20, color: fgColor),
+                            const SizedBox(width: 9),
+                            Text(
+                              label,
+                              style: TextStyle(
+                                color: fgColor,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.2,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (!isDone) ...[
+                              const SizedBox(width: 6),
+                              AnimatedBuilder(
+                                animation: _arrowShift,
+                                builder: (context, child) =>
+                                    Transform.translate(
+                                  offset: Offset(_arrowShift.value, 0),
+                                  child: child,
+                                ),
+                                child: Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 18,
+                                  color: fgColor.withValues(alpha: 0.80),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
@@ -2777,6 +2622,17 @@ class _ProfileTab extends ConsumerWidget {
                           label: 'NIP',
                           value: emp.nip.isEmpty ? '-' : emp.nip,
                         ),
+                        if (emp.employmentStatusLabel != null) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Divider(),
+                          ),
+                          _CleanInfoRow(
+                            icon: Icons.verified_user_outlined,
+                            label: 'Status',
+                            value: emp.employmentStatusLabel!,
+                          ),
+                        ],
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 8),
                           child: Divider(),
@@ -2795,6 +2651,17 @@ class _ProfileTab extends ConsumerWidget {
                           label: 'Departemen',
                           value: emp.department ?? '-',
                         ),
+                        if (emp.managerName != null) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Divider(),
+                          ),
+                          _CleanInfoRow(
+                            icon: Icons.supervisor_account_outlined,
+                            label: 'Atasan',
+                            value: emp.managerName!,
+                          ),
+                        ],
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 8),
                           child: Divider(),
@@ -2804,6 +2671,32 @@ class _ProfileTab extends ConsumerWidget {
                           label: 'Mode Kerja',
                           value: AppFormatters.workModeLabel(emp.workMode),
                         ),
+                        if (emp.joinDate != null) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Divider(),
+                          ),
+                          _CleanInfoRow(
+                            icon: Icons.calendar_today_outlined,
+                            label: 'Bergabung',
+                            value:
+                                '${AppFormatters.dateShortWithDay(emp.joinDate!)}'
+                                '${emp.tenureLabel != null ? ' • ${emp.tenureLabel}' : ''}',
+                          ),
+                        ],
+                        if (emp.contractEndDate != null) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Divider(),
+                          ),
+                          _CleanInfoRow(
+                            icon: Icons.event_outlined,
+                            label: 'Akhir Kontrak',
+                            value: AppFormatters.dateShortWithDay(
+                              emp.contractEndDate!,
+                            ),
+                          ),
+                        ],
                         if (branch != null) ...[
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 8),
@@ -2821,13 +2714,18 @@ class _ProfileTab extends ConsumerWidget {
                           _CleanInfoRow(
                             icon: Icons.public_rounded,
                             label: 'Zona Waktu',
-                            value: branch.timezone,
+                            value:
+                                '${AppFormatters.timezoneAbbr(branch.timezone)} (${branch.timezone})',
                           ),
                         ],
                       ],
                     ),
             ),
           ),
+          if (emp != null && emp.hasPrivateDetails) ...[
+            const SizedBox(height: 18),
+            _EmployeePrivateDetailsCard(employee: emp),
+          ],
           if (branch != null) ...[
             const SizedBox(height: 18),
             Padding(
@@ -2848,6 +2746,18 @@ class _ProfileTab extends ConsumerWidget {
                 ),
                 child: Column(
                   children: [
+                    if (emp?.workSchedule != null) ...[
+                      _CleanInfoRow(
+                        icon: Icons.schedule_rounded,
+                        label: 'Jadwal Shift',
+                        value:
+                            '${emp!.workSchedule!.name} • ${emp.workSchedule!.startTime}–${emp.workSchedule!.endTime}',
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Divider(),
+                      ),
+                    ],
                     _CleanInfoRow(
                       icon: Icons.radar_rounded,
                       label: 'Radius Geofence',
@@ -2932,6 +2842,197 @@ class _ProfileTab extends ConsumerWidget {
               ),
               onTap: () => showHelpFaqSheet(context),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmployeePrivateDetailsCard extends StatefulWidget {
+  const _EmployeePrivateDetailsCard({required this.employee});
+
+  final EmployeeInfo employee;
+
+  @override
+  State<_EmployeePrivateDetailsCard> createState() =>
+      _EmployeePrivateDetailsCardState();
+}
+
+class _EmployeePrivateDetailsCardState
+    extends State<_EmployeePrivateDetailsCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final emp = widget.employee;
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final disableAnim = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    final rows = <Widget>[
+      if (emp.workEmail != null)
+        _CleanInfoRow(
+          icon: Icons.mail_outline_rounded,
+          label: 'Email Kerja',
+          value: emp.workEmail!,
+        ),
+      if (emp.phone != null)
+        _CleanInfoRow(
+          icon: Icons.phone_outlined,
+          label: 'No. Telepon',
+          value: emp.phone!,
+        ),
+      if (emp.address != null)
+        _CleanInfoRow(
+          icon: Icons.home_outlined,
+          label: 'Alamat',
+          value: emp.address!,
+        ),
+      if (emp.ptkpStatus != null)
+        _CleanInfoRow(
+          icon: Icons.receipt_long_outlined,
+          label: 'PTKP / Pajak',
+          value:
+              '${emp.ptkpStatus}${emp.taxMethodLabel != null ? ' • ${emp.taxMethodLabel}' : ''}',
+        ),
+      if (emp.nikMasked != null)
+        _CleanInfoRow(
+          icon: Icons.credit_card_outlined,
+          label: 'NIK',
+          value: emp.nikMasked!,
+        ),
+      if (emp.npwpMasked != null)
+        _CleanInfoRow(
+          icon: Icons.description_outlined,
+          label: 'NPWP',
+          value: emp.npwpMasked!,
+        ),
+      if (emp.bankName != null || emp.bankAccountMasked != null)
+        _CleanInfoRow(
+          icon: Icons.account_balance_outlined,
+          label: 'Rekening Payroll',
+          value: [
+            if (emp.bankName != null) emp.bankName!,
+            if (emp.bankAccountMasked != null) emp.bankAccountMasked!,
+          ].join(' • '),
+        ),
+      if (emp.bankBranch != null)
+        _CleanInfoRow(
+          icon: Icons.location_city_outlined,
+          label: 'Cabang Bank',
+          value: emp.bankBranch!,
+        ),
+      if (emp.bpjsKesActive != null)
+        _CleanInfoRow(
+          icon: Icons.health_and_safety_outlined,
+          label: 'BPJS Kesehatan',
+          value: emp.bpjsKesActive!
+              ? 'Aktif${emp.bpjsKesFaskes != null ? ' • ${emp.bpjsKesFaskes}' : ''}'
+              : 'Nonaktif',
+        ),
+      if (emp.bpjsTkActive != null)
+        _CleanInfoRow(
+          icon: Icons.shield_outlined,
+          label: 'BPJS TK',
+          value: emp.bpjsTkActive! ? 'Aktif' : 'Nonaktif',
+        ),
+    ];
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Semantics(
+            button: true,
+            expanded: _expanded,
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => _expanded = !_expanded);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.lock_person_outlined,
+                      size: 20,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Data Pribadi, Pajak & BPJS',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            _expanded
+                                ? 'Ketuk untuk menyembunyikan'
+                                : 'Kontak, PTKP, rekening & BPJS (tersensor)',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    AnimatedRotation(
+                      turns: _expanded ? 0.5 : 0,
+                      duration: disableAnim
+                          ? Duration.zero
+                          : const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: disableAnim
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: _expanded
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Divider(),
+                        const SizedBox(height: 8),
+                        for (var i = 0; i < rows.length; i++) ...[
+                          if (i > 0)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Divider(),
+                            ),
+                          rows[i],
+                        ],
+                        const SizedBox(height: 12),
+                        Text(
+                          'Data sensitif ditampilkan tersensor. Untuk perubahan data pribadi atau rekening, hubungi tim HR.',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),

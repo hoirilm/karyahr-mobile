@@ -7,7 +7,6 @@ import 'package:karyahr_mobile/core/utils/formatters.dart';
 import 'package:karyahr_mobile/features/attendance/data/attendance_repository.dart';
 import 'package:karyahr_mobile/features/attendance/data/device_sensors.dart';
 import 'package:karyahr_mobile/features/attendance/data/models/attendance_models.dart';
-import 'package:karyahr_mobile/features/attendance/presentation/screens/attendance_clock_screen.dart';
 import 'package:karyahr_mobile/features/auth/data/auth_repository.dart';
 import 'package:karyahr_mobile/features/auth/data/models/auth_models.dart';
 import 'package:karyahr_mobile/features/auth/presentation/providers/auth_controller.dart';
@@ -220,14 +219,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Geser untuk Clock-In'), findsOneWidget);
-    await tester.drag(
-      find.byKey(const ValueKey('attendance-slide-switch')),
-      const Offset(680, 0),
-    );
+    expect(find.text('Clock-In'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('attendance-action-button')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 280));
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
@@ -240,23 +236,18 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.scrollUntilVisible(
-      find.text('Kirim Clock-In'),
-      250,
-      scrollable: find
-          .descendant(
-            of: find.byType(AttendanceClockScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+    expect(find.text('Geser untuk Clock-In'), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('attendance-confirm-slider')),
+      const Offset(680, 0),
     );
-    await tester.tap(find.text('Kirim Clock-In'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(attendanceRepo.lastIsMockLocation, isTrue);
     expect(attendanceRepo.lastWorkMode, 'wfo');
-    expect(find.text('Geser untuk Clock-Out'), findsOneWidget);
+    expect(find.text('Clock-Out'), findsOneWidget);
     expect(find.text('Perlu Tinjauan'), findsOneWidget);
   });
 

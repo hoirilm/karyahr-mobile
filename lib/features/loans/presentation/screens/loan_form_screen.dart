@@ -116,12 +116,8 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
                       selected: {_loanType},
                       onSelectionChanged: _isSubmitting
                           ? null
-                          : (selection) => setState(() {
-                                _loanType = selection.first;
-                                if (_loanType == 'kasbon' && _tenorMonths > 6) {
-                                  _tenorMonths = 1;
-                                }
-                              }),
+                          : (selection) =>
+                              setState(() => _loanType = selection.first),
                     ),
                     const SizedBox(height: 16),
                     Text(
@@ -164,30 +160,6 @@ class _LoanFormScreenState extends ConsumerState<LoanFormScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [1, 3, 6, 12, 24, 36].map((months) {
-                        final selected = _tenorMonths == months;
-                        return ChoiceChip(
-                          label: Text('$months bln'),
-                          selected: selected,
-                          showCheckmark: false,
-                          selectedColor: theme.colorScheme.primary,
-                          labelStyle: theme.textTheme.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: selected
-                                ? theme.colorScheme.onPrimary
-                                : theme.colorScheme.onSurface,
-                          ),
-                          shape: const StadiumBorder(),
-                          onSelected: _isSubmitting
-                              ? null
-                              : (_) => setState(() => _tenorMonths = months),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 10),
                     DropdownButtonFormField<int>(
                       key: ValueKey(_tenorMonths),
                       initialValue: _tenorMonths,

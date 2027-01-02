@@ -339,7 +339,7 @@ class _SelfieCameraScreenState extends State<SelfieCameraScreen>
                             Expanded(
                               child: FilledButton.icon(
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: const Color(0xFF0D9488),
+                                  backgroundColor: const Color(0xFF00796B),
                                   foregroundColor: Colors.white,
                                   minimumSize: const Size.fromHeight(52),
                                 ),

@@ -35,8 +35,8 @@ abstract final class AppPalette {
   static const Color darkMutedForeground = Color(0xFFACB5C0);
   static const Color darkAccent = Color(0xFF1D4143);
   static const Color darkAccentForeground = Color(0xFF9FE8DB);
-  static const Color darkDestructive = Color(0xFFCD1526);
-  static const Color darkDestructiveForeground = Color(0xFFFEFBFA);
+  static const Color darkDestructive = Color(0xFFFF7A85);
+  static const Color darkDestructiveForeground = Color(0xFF2B060B);
   static const Color darkBorder = Color(0xFF3A424D);
   static const Color darkInput = Color(0xFF3D4652);
   static const Color darkRing = Color(0xFF31C0AD);

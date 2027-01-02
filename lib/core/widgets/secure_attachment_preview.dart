@@ -404,6 +404,16 @@ class _SecureAttachmentSheetBodyState
                             child: Image.memory(
                               bytes,
                               fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => Container(
+                                height: 180,
+                                alignment: Alignment.center,
+                                child: Text(
+                                  'Gagal menampilkan gambar lampiran.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.mutedForeground,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),

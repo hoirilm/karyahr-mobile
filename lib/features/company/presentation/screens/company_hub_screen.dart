@@ -47,6 +47,15 @@ class _CompanyHubScreenState extends ConsumerState<CompanyHubScreen> {
         : 'pengumuman';
   }
 
+  @override
+  void didUpdateWidget(covariant CompanyHubScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTab != widget.initialTab &&
+        _companyTabs.any((t) => t.key == widget.initialTab)) {
+      _tab = widget.initialTab;
+    }
+  }
+
   void _selectTab(String key) {
     if (_tab == key) return;
     HapticFeedback.selectionClick();
@@ -55,23 +64,44 @@ class _CompanyHubScreenState extends ConsumerState<CompanyHubScreen> {
 
   Future<void> _refreshAll() async {
     ref.invalidate(companyOverviewProvider);
-    switch (_tab) {
-      case 'pengumuman':
-        ref.invalidate(announcementsProvider);
-      case 'dokumen':
-        ref.invalidate(companyFilesProvider);
-      case 'polling':
-        ref.invalidate(pollsProvider);
-      case 'tugas':
-        ref.invalidate(companyTasksProvider);
-      case 'onboarding':
-        ref.invalidate(onboardingOverviewProvider);
-      case 'aset':
-        ref.invalidate(companyAssetsProvider);
-      case 'sp':
-        ref.invalidate(reprimandsProvider);
+    final tabFuture = switch (_tab) {
+      'pengumuman' => () {
+          ref.invalidate(announcementsProvider);
+          return ref.read(announcementsProvider.future);
+        }(),
+      'dokumen' => () {
+          ref.invalidate(companyFilesProvider);
+          return ref.read(companyFilesProvider.future);
+        }(),
+      'polling' => () {
+          ref.invalidate(pollsProvider);
+          return ref.read(pollsProvider.future);
+        }(),
+      'tugas' => () {
+          ref.invalidate(companyTasksProvider);
+          return ref.read(companyTasksProvider.future);
+        }(),
+      'onboarding' => () {
+          ref.invalidate(onboardingOverviewProvider);
+          return ref.read(onboardingOverviewProvider.future);
+        }(),
+      'aset' => () {
+          ref.invalidate(companyAssetsProvider);
+          return ref.read(companyAssetsProvider.future);
+        }(),
+      _ => () {
+          ref.invalidate(reprimandsProvider);
+          return ref.read(reprimandsProvider.future);
+        }(),
+    };
+    try {
+      await Future.wait([
+        ref.read(companyOverviewProvider.future),
+        tabFuture,
+      ]);
+    } catch (_) {
+      // Error tampil di masing-masing tab provider.
     }
-    await ref.read(companyOverviewProvider.future);
   }
 
   @override
@@ -1038,7 +1068,8 @@ class _TasksTabState extends ConsumerState<_TasksTab> {
                   value: AppFormatters.dateTimeShort(task.completedAt),
                   valueColor: colors.successFg,
                 ),
-              if (task.canUpdateStatus) ...[
+              if (task.canUpdateStatus &&
+                  (task.status != 'done' || task.canComplete)) ...[
                 const SizedBox(height: 18),
                 Text(
                   'PINDAHKAN TAHAP',
@@ -1052,18 +1083,27 @@ class _TasksTabState extends ConsumerState<_TasksTab> {
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: _taskStages.map((stage) {
+                  children: _taskStages
+                      .where((s) => s.key != 'done' || task.canComplete)
+                      .map((stage) {
                     final selected = task.status == stage.key;
+                    final chipBg = _stageColor(sheetContext, stage.key);
+                    final chipFg = selected
+                        ? (ThemeData.estimateBrightnessForColor(chipBg) ==
+                                Brightness.dark
+                            ? Colors.white
+                            : const Color(0xFF04191F))
+                        : theme.colorScheme.onSurface;
                     return ChoiceChip(
                       label: Text(stage.label),
                       selected: selected,
                       showCheckmark: false,
-                      selectedColor: _stageColor(sheetContext, stage.key),
+                      selectedColor: chipBg,
+                      backgroundColor: colors.muted,
+                      side: BorderSide.none,
                       labelStyle: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: selected
-                            ? Colors.white
-                            : theme.colorScheme.onSurface,
+                        color: chipFg,
                       ),
                       shape: const StadiumBorder(),
                       onSelected: (_) async {
@@ -1072,6 +1112,16 @@ class _TasksTabState extends ConsumerState<_TasksTab> {
                       },
                     );
                   }).toList(),
+                ),
+              ],
+              if (!task.canComplete && task.status == 'in_review') ...[
+                const SizedBox(height: 14),
+                Text(
+                  'Menunggu verifikasi dari pembuat tugas atau HR untuk ditandai selesai.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.warningFg,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ],
@@ -1585,7 +1635,9 @@ class _TasksTabState extends ConsumerState<_TasksTab> {
                                   ),
                               ],
                             ),
-                            if (task.canUpdateStatus) ...[
+                            if (task.canUpdateStatus &&
+                                (task.status != 'done' ||
+                                    task.canComplete)) ...[
                               const SizedBox(height: 10),
                               Divider(height: 1, color: colors.border),
                               const SizedBox(height: 8),
@@ -1594,7 +1646,7 @@ class _TasksTabState extends ConsumerState<_TasksTab> {
                                   if (prevStage != null)
                                     TextButton.icon(
                                       style: TextButton.styleFrom(
-                                        minimumSize: const Size(0, 40),
+                                        minimumSize: const Size(0, 44),
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 8,
                                         ),
@@ -1620,10 +1672,12 @@ class _TasksTabState extends ConsumerState<_TasksTab> {
                                         strokeWidth: 2,
                                       ),
                                     )
-                                  else if (nextStage != null)
+                                  else if (nextStage != null &&
+                                      (nextStage.key != 'done' ||
+                                          task.canComplete))
                                     FilledButton.tonalIcon(
                                       style: FilledButton.styleFrom(
-                                        minimumSize: const Size(0, 40),
+                                        minimumSize: const Size(0, 44),
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 12,
                                         ),
@@ -1642,6 +1696,16 @@ class _TasksTabState extends ConsumerState<_TasksTab> {
                                             : (nextStage.key == 'done'
                                                 ? 'Tandai Selesai'
                                                 : 'Ke ${nextStage.shortLabel}'),
+                                      ),
+                                    )
+                                  else if (nextStage?.key == 'done' &&
+                                      !task.canComplete)
+                                    Text(
+                                      'Menunggu review HR/pembuat',
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                        color: colors.warningFg,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                 ],
@@ -2146,11 +2210,32 @@ class _OnboardingSubmitSheetState
                       onPressed: _submitting
                           ? null
                           : () async {
-                              final file = await ref
-                                  .read(attachmentPickerServiceProvider)
-                                  .pickFromCamera();
-                              if (file != null && mounted) {
+                              final messenger = ScaffoldMessenger.of(context);
+                              try {
+                                final file = await ref
+                                    .read(attachmentPickerServiceProvider)
+                                    .pickFromCamera();
+                                if (file == null || !mounted) return;
+                                if (file.sizeBytes > 5 * 1024 * 1024) {
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Ukuran file melebihi batas 5 MB.',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
                                 setState(() => _picked = file);
+                              } catch (_) {
+                                if (!mounted) return;
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Gagal membuka kamera. Periksa izin kamera lalu coba lagi.',
+                                    ),
+                                  ),
+                                );
                               }
                             },
                       icon: const Icon(Icons.camera_alt_outlined, size: 18),
@@ -2163,11 +2248,32 @@ class _OnboardingSubmitSheetState
                       onPressed: _submitting
                           ? null
                           : () async {
-                              final file = await ref
-                                  .read(attachmentPickerServiceProvider)
-                                  .pickDocument();
-                              if (file != null && mounted) {
+                              final messenger = ScaffoldMessenger.of(context);
+                              try {
+                                final file = await ref
+                                    .read(attachmentPickerServiceProvider)
+                                    .pickDocument();
+                                if (file == null || !mounted) return;
+                                if (file.sizeBytes > 5 * 1024 * 1024) {
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Ukuran file melebihi batas 5 MB.',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
                                 setState(() => _picked = file);
+                              } catch (_) {
+                                if (!mounted) return;
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Gagal memilih file bukti. Coba lagi.',
+                                    ),
+                                  ),
+                                );
                               }
                             },
                       icon: const Icon(Icons.upload_file_outlined, size: 18),
@@ -2202,6 +2308,44 @@ class _OnboardingSubmitSheetState
 class _AssetsTab extends ConsumerWidget {
   const _AssetsTab();
 
+  void _openDetail(BuildContext rootContext, EmployeeAssetItem asset) {
+    HapticFeedback.selectionClick();
+    showModalBottomSheet<void>(
+      context: rootContext,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: rootContext.colors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) => _AssetDetailSheet(
+        asset: asset,
+        onReportIssue: asset.status == 'borrowed'
+            ? () {
+                Navigator.of(sheetContext).pop();
+                if (!rootContext.mounted) return;
+                _openReportSheet(rootContext, asset);
+              }
+            : null,
+      ),
+    );
+  }
+
+  void _openReportSheet(BuildContext context, EmployeeAssetItem asset) {
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: context.colors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (_) => _AssetReportSheet(asset: asset),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dataAsync = ref.watch(companyAssetsProvider);
@@ -2227,71 +2371,104 @@ class _AssetsTab extends ConsumerWidget {
         }
         return Column(
           children: items.map((asset) {
+            final metaParts = <String>[
+              if (asset.conditionLabel != null &&
+                  asset.conditionLabel!.isNotEmpty)
+                'Kondisi: ${asset.conditionLabel}',
+              if (asset.assignedDate != null)
+                'Sejak ${AppFormatters.dateShortWithDay(asset.assignedDate!)}',
+            ];
+
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: colors.muted,
-                          borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _openDetail(context, asset),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: colors.muted,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            Icons.laptop_mac_rounded,
+                            color: theme.colorScheme.primary,
+                            size: 20,
+                          ),
                         ),
-                        child: Icon(
-                          Icons.laptop_mac_rounded,
-                          color: theme.colorScheme.primary,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              asset.name,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              '${asset.assetCode ?? '-'}'
-                              '${asset.serialNumber != null ? ' • SN: ${asset.serialNumber}' : ''}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.mutedForeground,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            if (asset.assignedDate != null ||
-                                (asset.condition != null &&
-                                    asset.condition!.isNotEmpty)) ...[
-                              const SizedBox(height: 2),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                [
-                                  if (asset.condition != null &&
-                                      asset.condition!.isNotEmpty)
-                                    'Kondisi: ${asset.condition}',
-                                  if (asset.assignedDate != null)
-                                    'Sejak ${AppFormatters.dateShortWithDay(asset.assignedDate!)}',
-                                ].join(' • '),
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.mutedForeground,
+                                asset.name,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
+                              Text(
+                                '${asset.assetCode ?? '-'}'
+                                '${asset.serialNumber != null && asset.serialNumber!.isNotEmpty ? ' • SN: ${asset.serialNumber}' : ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.mutedForeground,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              if (metaParts.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  metaParts.join(' • '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.mutedForeground,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  MetaPill(
+                                    icon: Icons.inventory_2_outlined,
+                                    label: asset.statusLabel,
+                                  ),
+                                  Text(
+                                    asset.handovers.isNotEmpty
+                                        ? 'Detail & ${asset.handovers.length}\u00A0riwayat'
+                                        : 'Ketuk untuk detail',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: theme.colorScheme.primary,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                      MetaPill(
-                        icon: Icons.inventory_2_outlined,
-                        label: asset.statusLabel,
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.mutedForeground,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -2299,6 +2476,568 @@ class _AssetsTab extends ConsumerWidget {
           }).toList(),
         );
       },
+    );
+  }
+}
+
+class _AssetDetailSheet extends StatelessWidget {
+  const _AssetDetailSheet({
+    required this.asset,
+    this.onReportIssue,
+  });
+
+  final EmployeeAssetItem asset;
+  final VoidCallback? onReportIssue;
+
+  Future<void> _copy(
+    BuildContext context, {
+    required String value,
+    required String label,
+  }) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    await HapticFeedback.selectionClick();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$label disalin.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final maxH = MediaQuery.sizeOf(context).height * 0.85;
+
+    final statusColors = switch (asset.status) {
+      'returned' => (bg: colors.successBg, fg: colors.successFg),
+      'damaged' || 'lost' => (
+          bg: theme.colorScheme.error.withValues(alpha: 0.14),
+          fg: theme.brightness == Brightness.dark
+              ? const Color(0xFFFF9CA3)
+              : theme.colorScheme.error,
+        ),
+      _ => (bg: colors.infoBg, fg: colors.infoFg),
+    };
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxH),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: colors.muted,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.laptop_mac_rounded,
+                    color: theme.colorScheme.primary,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        asset.name,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (asset.categoryLabel != null &&
+                          asset.categoryLabel!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          asset.categoryLabel!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColors.bg,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    asset.statusLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: statusColors.fg,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: colors.border),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _AssetSpecRow(
+                    label: 'Kode Aset',
+                    value: asset.assetCode?.trim().isNotEmpty == true
+                        ? asset.assetCode!
+                        : '-',
+                    tabular: true,
+                    trailing: asset.assetCode?.trim().isNotEmpty == true
+                        ? IconButton(
+                            tooltip: 'Salin kode aset',
+                            constraints: const BoxConstraints(
+                              minWidth: 44,
+                              minHeight: 44,
+                            ),
+                            icon: const Icon(Icons.copy_rounded, size: 18),
+                            color: theme.colorScheme.primary,
+                            onPressed: () => _copy(
+                              context,
+                              value: asset.assetCode!,
+                              label: 'Kode aset',
+                            ),
+                          )
+                        : null,
+                  ),
+                  if (asset.serialNumber?.trim().isNotEmpty == true)
+                    _AssetSpecRow(
+                      label: 'Nomor Seri',
+                      value: asset.serialNumber!,
+                      tabular: true,
+                      trailing: IconButton(
+                        tooltip: 'Salin nomor seri',
+                        constraints: const BoxConstraints(
+                          minWidth: 44,
+                          minHeight: 44,
+                        ),
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                        color: theme.colorScheme.primary,
+                        onPressed: () => _copy(
+                          context,
+                          value: asset.serialNumber!,
+                          label: 'Nomor seri',
+                        ),
+                      ),
+                    ),
+                  if (asset.branchName?.trim().isNotEmpty == true)
+                    _AssetSpecRow(label: 'Cabang', value: asset.branchName!),
+                  if (asset.conditionLabel?.trim().isNotEmpty == true)
+                    _AssetSpecRow(
+                      label: 'Kondisi',
+                      value: asset.conditionLabel!,
+                    ),
+                  if (asset.assignedDate != null)
+                    _AssetSpecRow(
+                      label: 'Diserahkan',
+                      value: AppFormatters.dateShortWithDay(asset.assignedDate!),
+                      tabular: true,
+                    ),
+                  if (asset.returnedDate != null)
+                    _AssetSpecRow(
+                      label: 'Dikembalikan',
+                      value: AppFormatters.dateShortWithDay(asset.returnedDate!),
+                      tabular: true,
+                    ),
+                  if (asset.notes?.trim().isNotEmpty == true)
+                    _AssetSpecRow(label: 'Catatan', value: asset.notes!),
+                  const SizedBox(height: 16),
+                  Text(
+                    'RIWAYAT SERAH TERIMA',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.mutedForeground,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.7,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (asset.handovers.isEmpty)
+                    Text(
+                      'Belum ada riwayat serah terima tercatat.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.mutedForeground,
+                      ),
+                    )
+                  else
+                    ...asset.handovers.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final h = entry.value;
+                      final isLast = idx == asset.handovers.length - 1;
+                      final routeParts = [
+                        if (h.fromName != null && h.fromName!.isNotEmpty)
+                          h.fromName!,
+                        if (h.toName != null && h.toName!.isNotEmpty) h.toName!,
+                      ];
+                      return IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              width: 20,
+                              child: Column(
+                                children: [
+                                  Container(
+                                    margin: const EdgeInsets.only(top: 4),
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      color: idx == 0
+                                          ? theme.colorScheme.primary
+                                          : colors.border,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  if (!isLast)
+                                    Expanded(
+                                      child: Container(
+                                        width: 1.5,
+                                        color: colors.border,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: isLast ? 0 : 14,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            h.eventLabel,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                        if (h.createdAt != null)
+                                          Text(
+                                            AppFormatters.dateTimeShort(
+                                              h.createdAt,
+                                            ),
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                              color: colors.mutedForeground,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    if (routeParts.isNotEmpty)
+                                      Text(
+                                        routeParts.join(' → '),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                          color: theme.colorScheme.onSurface,
+                                        ),
+                                      ),
+                                    Text(
+                                      [
+                                        'Oleh ${h.actorName}',
+                                        if (h.conditionLabel != null &&
+                                            h.conditionLabel!.isNotEmpty)
+                                          'Kondisi: ${h.conditionLabel}',
+                                      ].join(' • '),
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                        color: colors.mutedForeground,
+                                      ),
+                                    ),
+                                    if (h.notes?.trim().isNotEmpty == true) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        h.notes!,
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
+                                          color: colors.mutedForeground,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ),
+          if (onReportIssue != null) ...[
+            Divider(height: 1, color: colors.border),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  onPressed: onReportIssue,
+                  icon: const Icon(Icons.report_problem_outlined, size: 18),
+                  label: const Text('Laporkan Kendala'),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _AssetSpecRow extends StatelessWidget {
+  const _AssetSpecRow({
+    required this.label,
+    required this.value,
+    this.trailing,
+    this.tabular = false,
+  });
+
+  final String label;
+  final String value;
+  final Widget? trailing;
+  final bool tabular;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.mutedForeground,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              value,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurface,
+                fontFeatures:
+                    tabular ? const [FontFeature.tabularFigures()] : null,
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+class _AssetReportSheet extends ConsumerStatefulWidget {
+  const _AssetReportSheet({required this.asset});
+
+  final EmployeeAssetItem asset;
+
+  @override
+  ConsumerState<_AssetReportSheet> createState() => _AssetReportSheetState();
+}
+
+class _AssetReportSheetState extends ConsumerState<_AssetReportSheet> {
+  static const _issueTypes = <({String key, String label})>[
+    (key: 'damaged', label: 'Rusak'),
+    (key: 'lost', label: 'Hilang'),
+    (key: 'maintenance', label: 'Butuh Servis'),
+    (key: 'other', label: 'Lainnya'),
+  ];
+
+  late final TextEditingController _descCtrl;
+  String _issueType = 'damaged';
+  String? _validationError;
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _descCtrl = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _descCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    final text = _descCtrl.text.trim();
+    if (text.length < 5) {
+      setState(
+        () => _validationError = 'Keterangan kendala minimal 5 karakter.',
+      );
+      return;
+    }
+
+    setState(() {
+      _validationError = null;
+      _submitting = true;
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final msg = await ref.read(companyRepositoryProvider).reportAssetIssue(
+            assetId: widget.asset.id,
+            issueType: _issueType,
+            description: text,
+          );
+      await HapticFeedback.mediumImpact();
+      ref.invalidate(companyAssetsProvider);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      messenger.showSnackBar(SnackBar(content: Text(msg)));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Gagal mengirim laporan kendala. Periksa koneksi lalu coba lagi.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Laporkan Kendala Aset',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${widget.asset.name}'
+              '${widget.asset.assetCode?.trim().isNotEmpty == true ? ' (${widget.asset.assetCode})' : ''}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.mutedForeground,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Jenis Kendala',
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _issueTypes.map((type) {
+                final selected = _issueType == type.key;
+                final selectedFg =
+                    isDark ? const Color(0xFF062A27) : Colors.white;
+                return ChoiceChip(
+                  label: Text(type.label),
+                  selected: selected,
+                  showCheckmark: false,
+                  selectedColor: theme.colorScheme.primary,
+                  labelStyle: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected
+                        ? selectedFg
+                        : theme.colorScheme.onSurface,
+                  ),
+                  onSelected: _submitting
+                      ? null
+                      : (_) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _issueType = type.key);
+                        },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _descCtrl,
+              enabled: !_submitting,
+              maxLines: 3,
+              maxLength: 500,
+              onChanged: (_) {
+                if (_validationError != null) {
+                  setState(() => _validationError = null);
+                }
+              },
+              decoration: InputDecoration(
+                labelText: 'Keterangan kendala',
+                hintText: 'Jelaskan kondisi atau kronologi singkat…',
+                errorText: _validationError,
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: _submitting ? null : _submit,
+              child: Text(_submitting ? 'Mengirim…' : 'Kirim Laporan'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

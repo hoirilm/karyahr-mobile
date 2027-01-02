@@ -27,9 +27,9 @@ class OvertimeRepository {
     String? attachmentPath,
     String? attachmentName,
   }) async {
-    final dynamic payload;
+    final Response<Map<String, dynamic>> response;
     if (attachmentPath != null && attachmentPath.isNotEmpty) {
-      payload = FormData.fromMap({
+      final formData = FormData.fromMap({
         'work_date': workDate,
         'start_time': startTime,
         'end_time': endTime,
@@ -39,19 +39,18 @@ class OvertimeRepository {
           filename: attachmentName ?? attachmentPath.split('/').last,
         ),
       });
+      response = await _apiClient.postMultipart('/overtimes', formData: formData);
     } else {
-      payload = {
-        'work_date': workDate,
-        'start_time': startTime,
-        'end_time': endTime,
-        'reason': reason.trim(),
-      };
+      response = await _apiClient.post(
+        '/overtimes',
+        data: {
+          'work_date': workDate,
+          'start_time': startTime,
+          'end_time': endTime,
+          'reason': reason.trim(),
+        },
+      );
     }
-
-    final response = await _apiClient.post(
-      '/overtimes',
-      data: payload,
-    );
     return (response.data?['message'] as String?)?.trim() ??
         'Pengajuan lembur berhasil dikirim.';
   }

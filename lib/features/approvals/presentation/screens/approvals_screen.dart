@@ -10,6 +10,9 @@ import '../../../../core/widgets/approval_timeline.dart';
 import '../../../../core/widgets/request_status_badge.dart';
 import '../../../../core/widgets/skeleton_box.dart';
 import '../../../auth/presentation/providers/auth_controller.dart';
+import '../../../leaves/presentation/providers/leave_controller.dart';
+import '../../../overtimes/presentation/providers/overtime_controller.dart';
+import '../../../reimbursements/presentation/providers/reimbursement_controller.dart';
 import '../../data/approval_repository.dart';
 import '../../data/models/approval_models.dart';
 import '../providers/approval_controller.dart';
@@ -60,6 +63,9 @@ class ApprovalsScreen extends ConsumerWidget {
     try {
       final msg = await onSubmit(result);
       ref.invalidate(approvalsQueueProvider);
+      ref.invalidate(leavesOverviewProvider);
+      ref.invalidate(overtimesListProvider);
+      ref.invalidate(reimbursementsOverviewProvider);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } on ApiException catch (e) {

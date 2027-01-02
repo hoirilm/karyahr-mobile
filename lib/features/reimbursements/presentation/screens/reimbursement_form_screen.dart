@@ -333,6 +333,9 @@ class _ReimbursementFormScreenState
                             if (amount < 1000) {
                               return 'Nominal minimal Rp1.000.';
                             }
+                            if (amount > 500000000) {
+                              return 'Nominal maksimal Rp500.000.000.';
+                            }
                             return null;
                           },
                         ),
@@ -363,8 +366,8 @@ class _ReimbursementFormScreenState
                                 ),
                                 child: Text(
                                   overMonthly
-                                      ? 'Nominal melebihi sisa plafon bulan ini (${AppFormatters.rupiah(category.monthlyRemaining!)}). Klaim tetap dapat dikirim namun berisiko ditolak Finance.'
-                                      : 'Nominal melebihi sisa plafon tahun ini (${AppFormatters.rupiah(category.annualRemaining!)}).',
+                                      ? 'Nominal melebihi sisa plafon bulan ini (${AppFormatters.rupiah(category.monthlyRemaining!)}). Pengajuan akan ditolak server bila melebihi plafon.'
+                                      : 'Nominal melebihi sisa plafon tahun ini (${AppFormatters.rupiah(category.annualRemaining!)}). Pengajuan akan ditolak server bila melebihi plafon.',
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: colors.warningFg,
                                     fontWeight: FontWeight.w600,

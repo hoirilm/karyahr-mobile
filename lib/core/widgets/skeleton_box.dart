@@ -24,8 +24,32 @@ class _SkeletonBoxState extends State<SkeletonBox>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  )..repeat(reverse: true);
+    duration: const Duration(milliseconds: 950),
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnim = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnim) {
+      _controller.stop();
+      _controller.value = 0.0;
+    } else if (!_started) {
+      _started = true;
+      // Denyut finite (2× pulang-pergi) agar hemat baterai dan ramah pumpAndSettle().
+      _runFinitePulse();
+    }
+  }
+
+  Future<void> _runFinitePulse() async {
+    for (var i = 0; i < 2; i++) {
+      if (!mounted) return;
+      await _controller.forward();
+      if (!mounted) return;
+      await _controller.reverse();
+    }
+  }
 
   @override
   void dispose() {

@@ -70,5 +70,9 @@ final directoryListProvider = FutureProvider.autoDispose
 
 final colleagueDetailProvider = FutureProvider.autoDispose
     .family<ColleagueDetail, String>((ref, publicId) async {
+  final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
+  if (userId == null) {
+    throw StateError('Pengguna belum terautentikasi.');
+  }
   return ref.watch(companyRepositoryProvider).fetchColleagueDetail(publicId);
 });

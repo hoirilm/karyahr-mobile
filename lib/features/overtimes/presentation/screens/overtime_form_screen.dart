@@ -41,7 +41,9 @@ class _OvertimeFormScreenState extends ConsumerState<OvertimeFormScreen> {
   int get _durationMinutes {
     final start = _startTime.hour * 60 + _startTime.minute;
     final end = _endTime.hour * 60 + _endTime.minute;
-    return end - start;
+    if (end == start) return 0;
+    // Dukung lembur lintas tengah malam (overnight), paritas dengan OvertimeService.
+    return end > start ? end - start : (end + 1440) - start;
   }
 
   Future<void> _pickDate() async {
@@ -97,7 +99,13 @@ class _OvertimeFormScreenState extends ConsumerState<OvertimeFormScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_durationMinutes <= 0) {
       setState(() {
-        _submitError = 'Jam selesai harus lebih besar dari jam mulai.';
+        _submitError = 'Jam selesai tidak boleh sama dengan jam mulai.';
+      });
+      return;
+    }
+    if (_durationMinutes > 720) {
+      setState(() {
+        _submitError = 'Durasi lembur maksimal 12 jam (720 menit).';
       });
       return;
     }

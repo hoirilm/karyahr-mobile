@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -69,6 +70,7 @@ class ApiClient {
   final Dio _dio;
   final TokenStorage _tokenStorage;
   final SessionInvalidationBus _invalidationBus;
+  bool _invalidating = false;
 
   /// Flag `extra` untuk menandai endpoint publik (mis. `/auth/login`)
   /// agar tidak memicu invalidasi sesi saat server menolak kredensial.
@@ -97,9 +99,15 @@ class ApiClient {
     final apiError = ApiException.fromDio(error);
 
     if (!skipAuth &&
-        (apiError.isUnauthorized || apiError.isAccountDisabled)) {
-      await _tokenStorage.deleteToken();
-      _invalidationBus.notify(apiError.message);
+        (apiError.isUnauthorized || apiError.isAccountDisabled) &&
+        !_invalidating) {
+      _invalidating = true;
+      try {
+        await _tokenStorage.deleteToken();
+        _invalidationBus.notify(apiError.message);
+      } finally {
+        _invalidating = false;
+      }
     }
 
     handler.next(error);
@@ -181,6 +189,29 @@ class ApiClient {
       }
       return Uint8List.fromList(data);
     } on DioException catch (e) {
+      final raw = e.response?.data;
+      if (raw is List<int> && raw.isNotEmpty) {
+        final contentType =
+            (e.response?.headers.value('content-type') ?? '').toLowerCase();
+        if (contentType.contains('json')) {
+          try {
+            final decoded = jsonDecode(utf8.decode(raw));
+            if (decoded is Map<String, dynamic>) {
+              final msg = decoded['message']?.toString().trim();
+              if (msg != null && msg.isNotEmpty) {
+                throw ApiException(
+                  message: msg,
+                  statusCode: e.response?.statusCode,
+                );
+              }
+            }
+          } on ApiException {
+            rethrow;
+          } catch (_) {
+            // Fall through to standard Dio conversion.
+          }
+        }
+      }
       throw ApiException.fromDio(e);
     }
   }

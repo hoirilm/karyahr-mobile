@@ -693,7 +693,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                                             width: 10,
                                                           ),
                                                           const Text(
-                                                            'Memproses...',
+                                                            'Memproses…',
                                                           ),
                                                         ],
                                                       )
@@ -973,7 +973,8 @@ class _StatusBanner extends StatelessWidget {
             IconButton(
               onPressed: onDismiss,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              tooltip: 'Tutup pesan',
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               icon: Icon(Icons.close_rounded, size: 16, color: foregroundColor),
             ),
         ],

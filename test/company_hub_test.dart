@@ -273,6 +273,7 @@ void main() {
                 priority: 'high',
                 status: 'in_review',
                 canUpdateStatus: true,
+                canComplete: true,
               ),
               CompanyTaskItem(
                 id: 'tsk_2',
@@ -383,6 +384,82 @@ void main() {
     await tester.tap(find.text('Tandai Selesai'));
     await tester.pumpAndSettle();
     expect(find.text('Kirim'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Assets tab opens detail sheet with handovers and report issue sheet',
+      (tester) async {
+    final parsed = EmployeeAssetItem.fromJson({
+      'id': 9,
+      'asset_name': 'ThinkPad X1 Carbon',
+      'asset_code': 'AST-900',
+      'category': 'Laptop',
+      'condition': 'good',
+      'status': 'borrowed',
+      'branch_name': 'Kantor Pusat Jakarta',
+      'handovers': [
+        {
+          'id': 1,
+          'event_type': 'assigned',
+          'condition': 'good',
+          'to_name': 'Dimas Pratama',
+          'actor_name': 'HR Admin',
+          'notes': 'Termasuk adaptor 65W.',
+          'created_at': '2026-12-20T09:00:00+07:00',
+        },
+      ],
+    });
+    expect(parsed.name, 'ThinkPad X1 Carbon');
+    expect(parsed.handovers.single.eventLabel, 'Diserahkan');
+    expect(parsed.handovers.single.conditionLabel, 'Baik');
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          companyOverviewProvider.overrideWith(
+            (_) async => const CompanyOverview(assignedAssets: 1),
+          ),
+          companyAssetsProvider.overrideWith((_) async => [parsed]),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const CompanyHubScreen(initialTab: 'aset'),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('ThinkPad X1 Carbon'), findsOneWidget);
+    expect(find.text('Detail & 1\u00A0riwayat'), findsOneWidget);
+
+    await tester.tap(find.text('ThinkPad X1 Carbon'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Salin kode aset'), findsOneWidget);
+    expect(find.text('Kantor Pusat Jakarta'), findsOneWidget);
+    expect(find.text('RIWAYAT SERAH TERIMA'), findsOneWidget);
+    expect(find.text('Termasuk adaptor 65W.'), findsOneWidget);
+    expect(find.text('Laporkan Kendala'), findsOneWidget);
+
+    await tester.tap(find.text('Laporkan Kendala'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Laporkan Kendala Aset'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Butuh Servis'));
+    await tester.pumpAndSettle();
+
+    // Validation check when description is too short
+    await tester.tap(find.text('Kirim Laporan'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Keterangan kendala minimal 5 karakter.'),
+      findsOneWidget,
+    );
+
+    // Close safely without disposed-controller crash
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
